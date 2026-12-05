@@ -5,6 +5,28 @@ All notable changes to this fork of [WarpBypass](https://github.com/BushHub/Warp
 The fork continues the upstream version numbering. Everything up to **5.1.1** is the work of
 [BUSH](https://github.com/BushHub); entries below are changes made in this fork.
 
+## [5.2.2] — 2026-12-05
+
+### Fixed
+
+- **The WARP profile was aimed at WireGuard only.** Current clients negotiate MASQUE
+  (HTTP/3 over UDP 443, HTTP/2 over TCP 443) and never touch UDP 2408, so on such a setup
+  the profile matched nothing at all. The port set now covers 443, 500, 1701, 2408, 4443,
+  4500, 8095 and 8443, and all of them are opened for WinDivert as well.
+- The WARP ipset no longer contains the wide CDN ranges `188.114.96.0/22` and
+  `190.93.240.0/20`: ordinary sites live there, and their QUIC was colliding with the
+  normal strategies. The exact endpoint is covered by a `/32` instead.
+
+### Added
+
+- The endpoint and its ports are read from the client config
+  (`C:\ProgramData\Cloudflare\conf.json`) on every start. They are assigned per account
+  and change on every re-registration, so any hard-coded list goes stale.
+- `KeepBypass` setting — "Settings → Connection → Keep bypass after connecting", on by
+  default. The engine is no longer stopped once the tunnel is up, so a drop hours later
+  reconnects with the masking already in place. Turn it off to get the old behaviour back
+  (engine only runs while connecting, less CPU and no permanent WinDivert).
+
 ## [5.2.1] — 2026-12-05
 
 ### Changed

@@ -1,6 +1,6 @@
 <# : RUN
 @echo off
-title WarpBypass v5.2.1
+title WarpBypass v5.2.2
 cd /d "%~dp0"
 set "WARP_BAT_PATH=%~f0"
 fltmc >nul 2>&1
@@ -22,7 +22,7 @@ $WarningPreference = 'SilentlyContinue'
 # Based on WarpBypass by BUSH - https://github.com/BushHub/WarpBypass
 # =========================================================
 
-$AppVersion = "5.2.1"
+$AppVersion = "5.2.2"
 
 # The file was started by the user: drop the "downloaded from the Internet" mark so Windows stops warning on every launch
 try { Unblock-File -LiteralPath $env:WARP_BAT_PATH -ErrorAction SilentlyContinue } catch {}
@@ -295,10 +295,12 @@ conn.delay=Задержка автозапуска
 conn.delay.instant=нет (сразу)
 conn.dns=Сброс кэша DNS
 conn.warp=Запрет для WARP
+conn.keep=Запрет после подключения
 conn.i1=Включить / выключить автозапуск профиля
 conn.i2=Задать задержку автозапуска
 conn.i3=Включить / выключить сброс кэша DNS
 conn.i4=Включить / выключить обход для подключения к WARP
+conn.i5=Включить / выключить запрет после подключения
 conn.delay.ask=Задержка в секундах (0 - без задержки)
 conn.delay.bad=Некорректное значение.
 sys.title=СИСТЕМА
@@ -588,10 +590,12 @@ conn.delay=Autostart delay
 conn.delay.instant=none (instant)
 conn.dns=Flush DNS cache
 conn.warp=Zapret for WARP
+conn.keep=Keep bypass after connecting
 conn.i1=Turn profile autostart on / off
 conn.i2=Set the autostart delay
 conn.i3=Turn DNS cache flush on / off
 conn.i4=Turn the bypass for the WARP connection on / off
+conn.i5=Turn keeping the bypass after connecting on / off
 conn.delay.ask=Delay in seconds (0 - no delay)
 conn.delay.bad=Invalid value.
 sys.title=SYSTEM
@@ -987,9 +991,12 @@ $WarpDomainList = "$WarpAssistDir\warp-domains.txt"
 $WarpIpList = "$WarpAssistDir\warp-ips.txt"
 $global:ZapretEnvMap = $null
 
-# Ports the Cloudflare WARP tunnel runs on. zapret has to see them,
-# otherwise the DPI filter never receives the WARP handshake.
-$WarpTunnelPorts = @("2408", "500", "1701", "4500")
+# Ports a WARP tunnel can use. Modern clients prefer MASQUE (HTTP/3 over UDP 443,
+# HTTP/2 over TCP 443) and only fall back to WireGuard on 2408, so both families
+# have to be covered. This is the fallback list: the real ports are read from the
+# client config and merged in Initialize-WarpAssist.
+$WarpTunnelPorts = @("443", "500", "1701", "2408", "4443", "4500", "8095", "8443")
+$script:WarpAssistPorts = @()
 
 function Get-WinwsExePath {
     foreach ($Name in @("winws2.exe", "winws.exe")) {
@@ -1004,7 +1011,7 @@ $PingListPath = "$StorageDir\ping_list.txt"
 
 Clear-Host
 
-$DefaultConfig = @{ AutoPreset = $false; LastPreset = ""; AutoPresetTimeout = 0; Language = ""; PendingRuRouting = $false; AutoPing = 1; DnsFix = $false; IgnoredVersion = "0.0"; AutoUpdate = $true; PingInterval = 30; WarpLicense = ""; WarpAssist = $true }
+$DefaultConfig = @{ AutoPreset = $false; LastPreset = ""; AutoPresetTimeout = 0; Language = ""; PendingRuRouting = $false; AutoPing = 1; DnsFix = $false; IgnoredVersion = "0.0"; AutoUpdate = $true; PingInterval = 30; WarpLicense = ""; WarpAssist = $true; KeepBypass = $true }
 
 $FirstRun = -not (Test-Path $ConfigPath)
 if (-not $FirstRun) {
@@ -1443,6 +1450,7 @@ function Get-ZapretArgs ($BatFile) {
 # ---------------------------------------------------------
 
 function Initialize-WarpAssist {
+    $script:WarpAssistPorts = @()
     try {
         if (-not (Test-Path $WarpAssistDir)) { New-Item -ItemType Directory -Path $WarpAssistDir -Force -ErrorAction Stop | Out-Null }
     } catch { return }
@@ -1458,15 +1466,47 @@ function Initialize-WarpAssist {
         "download.cloudflareclient.com"
         "warp.plus"
     )
-    # Cloudflare anycast ranges a WARP endpoint can be handed out from
+
+    # Narrow Cloudflare anycast ranges used by WARP edges. The wide CDN ranges
+    # (188.114.96.0/22, 190.93.240.0/20) are deliberately left out: ordinary
+    # sites live there, and grabbing their QUIC would collide with the normal
+    # strategies. The exact endpoint of this account is read from conf.json below.
     $Ips = @(
         "162.159.192.0/24"
         "162.159.193.0/24"
         "162.159.195.0/24"
+        "162.159.197.0/24"
+        "162.159.198.0/24"
         "162.159.204.0/24"
-        "188.114.96.0/22"
-        "190.93.240.0/20"
     )
+
+    # The tunnel endpoint and its ports are per account and change on every
+    # re-registration, so read them from the client instead of guessing.
+    # Example: "endpoints":[{"v4":"162.159.198.2:443","v6":"[2606:4700:103::2]:443"}, ...]
+    $EndpointIps = @()
+    $EndpointPorts = @()
+    try {
+        $Conf = Join-Path $ProgramDataDir "Cloudflare\conf.json"
+        if (Test-Path $Conf) {
+            $Json = Get-Content -LiteralPath $Conf -Raw -ErrorAction Stop | ConvertFrom-Json
+            foreach ($Ep in @($Json.endpoints)) {
+                if (-not $Ep) { continue }
+                foreach ($Key in @("v4", "v6")) {
+                    $Val = [string]$Ep.$Key
+                    if (-not $Val) { continue }
+                    $HostPart = ""
+                    $PortPart = ""
+                    if ($Val -match '^\[(.+)\]:(\d+)$') { $HostPart = $Matches[1]; $PortPart = $Matches[2] }
+                    elseif ($Val -match '^([^:]+):(\d+)$') { $HostPart = $Matches[1]; $PortPart = $Matches[2] }
+                    if ($PortPart) { $EndpointPorts += $PortPart }
+                    # ipset takes IPv4/CIDR; IPv6 entries are only used for the port list
+                    if ($Key -eq "v4" -and $HostPart) { $EndpointIps += ($HostPart + "/32") }
+                }
+            }
+        }
+    } catch {}
+    $script:WarpAssistPorts = @($EndpointPorts | Sort-Object -Unique)
+    $Ips = @(@($Ips) + @($EndpointIps) | Where-Object { $_ } | Sort-Object -Unique)
 
     try {
         $Old = if (Test-Path $WarpDomainList) { @(Get-Content $WarpDomainList -ErrorAction SilentlyContinue) } else { @() }
@@ -1480,14 +1520,17 @@ function Add-WarpAssist ($ArgsStr) {
     if (-not $Config -or -not $Config.WarpAssist) { return $ArgsStr }
     Initialize-WarpAssist
 
+    # Union of the fallback port list and the ports the client actually uses
+    $AllPorts = @((@($WarpTunnelPorts) + @($script:WarpAssistPorts)) | Where-Object { $_ } | Sort-Object -Unique)
+    $Ports = $AllPorts -join ','
+
     # 1. WinDivert has to receive the WARP ports, otherwise no strategy sees them
-    $Ports = $WarpTunnelPorts -join ','
     foreach ($Opt in @("--wf-tcp-out", "--wf-udp-out")) {
         $Pattern = [regex]::Escape($Opt) + '=([^ ]*)'
         if ($ArgsStr -match $Pattern) {
             $Current = $Matches[1]
             $List = @($Current -split ',' | Where-Object { $_ -ne "" })
-            foreach ($Port in $WarpTunnelPorts) { if ($List -notcontains $Port) { $List += $Port } }
+            foreach ($Port in $AllPorts) { if ($List -notcontains $Port) { $List += $Port } }
             $ArgsStr = $ArgsStr.Replace("$Opt=$Current", "$Opt=$($List -join ',')")
         } else {
             $ArgsStr = "$Opt=$Ports " + $ArgsStr
@@ -1507,12 +1550,13 @@ function Add-WarpAssist ($ArgsStr) {
                 ' --lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=8' +
                 ' --lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum'
 
-    # The tunnel: WireGuard over UDP 2408 where the DPI drops the handshake
+    # The tunnel itself. Covers MASQUE (UDP 443 / QUIC) and WireGuard (UDP 2408),
+    # restricted to the WARP endpoints so ordinary QUIC is left alone.
     $ArgsStr += ' --new --name="WARP UDP" --filter-udp=' + $Ports + ' --ipset=' + $Ips + $ImportI +
                 ' --payload=all --out-range=-n8' +
                 ' --lua-desync=fake:blob=ACTIVE_GAME:repeats=12:payload=all'
 
-    # TCP fallback of the tunnel (when UDP is blocked completely)
+    # TCP fallback of the tunnel (MASQUE over HTTP/2 when QUIC is blocked)
     $ArgsStr += ' --new --name="WARP TCP" --filter-tcp=' + $Ports + ' --ipset=' + $Ips + $ImportI +
                 ' --payload=all --out-range=-n8' +
                 ' --lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=8:payload=all'
@@ -2186,11 +2230,13 @@ function Show-ConnectionSettings {
         if ($Config.AutoPresetTimeout -eq 0) { Write-Row (T 'conn.delay') (T 'conn.delay.instant') "Cyan" } else { Write-Row (T 'conn.delay') (T 'sec' $Config.AutoPresetTimeout) "Green" }
         Write-OnOff (T 'conn.dns') ([bool]$Config.DnsFix)
         Write-OnOff (T 'conn.warp') ([bool]$Config.WarpAssist)
+        Write-OnOff (T 'conn.keep') ([bool]$Config.KeepBypass)
         Write-Rule
         Write-Item "1" (T 'conn.i1') "White"
         Write-Item "2" (T 'conn.i2') "White"
         Write-Item "3" (T 'conn.i3') "White"
         Write-Item "4" (T 'conn.i4') "White"
+        Write-Item "5" (T 'conn.i5') "White"
         Write-Item "0" (T 'back') "Gray"
         Write-Rule
         
@@ -2209,6 +2255,7 @@ function Show-ConnectionSettings {
             }
             "3" { $Config.DnsFix = -not $Config.DnsFix; Save-Config }
             "4" { $Config.WarpAssist = -not $Config.WarpAssist; Save-Config }
+            "5" { $Config.KeepBypass = -not $Config.KeepBypass; Save-Config }
             "0" { return }
         }
     }
@@ -2565,7 +2612,7 @@ function Restart-WarpConnection {
     }
     if ($Preset) {
         if ($Ok) {
-            try { Stop-Winws } catch {}
+            if (-not $Config.KeepBypass) { try { Stop-Winws } catch {} }
             $global:WinwsPendingStop = $false
         } else {
             Write-Fail (T 'conn.slow')
@@ -2832,9 +2879,10 @@ function Connect-WarpTunnel ($BatFile) {
     
     $Connected = Wait-WarpConnected 30
     
-    # winws is only needed to get WARP connected; if it is still connecting, the session loop stops winws later
+    # The bypass is only needed to get the tunnel up, unless the user asked to keep
+    # it alive: a drop hours later then reconnects with the masking already in place.
     if ($Connected) {
-        try { Stop-Winws } catch {}
+        if (-not $Config.KeepBypass) { try { Stop-Winws } catch {} }
         $global:WinwsPendingStop = $false
     } else {
         $global:WinwsPendingStop = $true
@@ -2936,7 +2984,7 @@ function Get-ActiveSessionInput ($BatFile, [ref]$TimeRemainingRef) {
                 Start-IpLookup 0
             }
             if ($global:WinwsPendingStop -and (Get-CachedWarpStatus).Trim() -eq "Connected") {
-                try { Stop-Winws } catch {}
+                if (-not $Config.KeepBypass) { try { Stop-Winws } catch {} }
                 $global:WinwsPendingStop = $false
             }
             if ($Config.AutoPing -eq 2 -and -not $global:TunnelPaused) {

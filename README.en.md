@@ -34,8 +34,9 @@ The fork exists for one reason: WarpBypass 5.1.1 launched `winws.exe` from zapre
 | Profile parsing | one line after `winws.exe` | caret joining, any `set "VAR=..."`, `%~dp0` and every variable from `service.bat` |
 | Lua modules | — | `--lua-init` with absolute paths (including `..\lua\` from YouTube WS) |
 | Templates | — | `--template`/`--import` passed through untouched |
-| Zapret for WARP | not covered | `WARP API`, `WARP UDP`, `WARP TCP` profiles + ports 2408/500/1701/4500 in the WinDivert filter |
+| Zapret for WARP | not covered | `WARP API`, `WARP UDP`, `WARP TCP` profiles; ports 443/500/1701/2408/4443/4500/8095/8443 in the WinDivert filter, endpoint read from `conf.json` |
 | Setting | — | "Settings → Connection → Zapret for WARP" (on by default) |
+| Keep bypass after connecting | engine stopped right after the tunnel came up | "Settings → Connection → Keep bypass after connecting" (on by default): the bypass stays alive, so a reconnect hours later already has the masking in place |
 | Self-update | from `BushHub/WarpBypass` | from this repository (otherwise the fork would replace itself with upstream) |
 
 The "Russia direct" lists (`ru_bypass_*.txt`) still come from the original repository: they are data, and that way they stay fresh without a fork sync.
@@ -110,7 +111,7 @@ In the main menu enter a profile number, `S` opens the settings, `Q` closes the 
 
 | Section | Contents |
 |---|---|
-| **Connection** | Autostart of the last profile, autostart delay (0 sec by default), DNS cache flush before connecting, Zapret for WARP |
+| **Connection** | Autostart of the last profile, autostart delay (0 sec by default), DNS cache flush before connecting, Zapret for WARP, keep bypass after connecting |
 | **Routing** | "Russia direct": enable, update the list, show the rules, disable |
 | **Diagnostics** | Availability check (mode, interval, host list), WARP statistics, profile test |
 | **System** | Interface language, WARP+ key, automatic updates, settings reset, uninstall |
