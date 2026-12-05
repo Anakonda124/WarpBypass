@@ -1,6 +1,6 @@
 <# : RUN
 @echo off
-title WarpBypass v5.1.1 by BUSH
+title WarpBypass v5.2.0 by BUSH
 cd /d "%~dp0"
 set "WARP_BAT_PATH=%~f0"
 fltmc >nul 2>&1
@@ -20,11 +20,11 @@ $WarningPreference = 'SilentlyContinue'
 # Author: BUSH
 # =========================================================
 
-$AppVersion = "5.1.1"
+$AppVersion = "5.2.0"
 
 # The file was started by the user: drop the "downloaded from the Internet" mark so Windows stops warning on every launch
 try { Unblock-File -LiteralPath $env:WARP_BAT_PATH -ErrorAction SilentlyContinue } catch {}
-$RepoApiUrl = "https://api.github.com/repos/BushHub/WarpBypass/releases/latest"
+$RepoApiUrl = "https://api.github.com/repos/Anakonda124/WarpBypass/releases/latest"
 
 # Disable console Quick-Edit mode and set clean window title
 try {
@@ -106,14 +106,17 @@ function Add-WinwsToJob ($Proc) {
     try { [void][WinwsJob]::Assign($Proc.Handle) } catch {}
 }
 
+# zapret 2.x runs winws2.exe (Lua engine). winws.exe is only a fallback for old caches.
+$WinwsProcessNames = @("winws2", "winws")
+
 function Stop-Winws {
     for ($i = 0; $i -lt 10; $i++) {
-        $Procs = @(Get-Process -Name "winws" -ErrorAction SilentlyContinue)
+        $Procs = @(Get-Process -Name $WinwsProcessNames -ErrorAction SilentlyContinue)
         if ($Procs.Count -eq 0) { return }
         $Procs | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 200
     }
-    & taskkill.exe /F /T /IM winws.exe *> $null
+    foreach ($Name in $WinwsProcessNames) { & taskkill.exe /F /T /IM "$Name.exe" *> $null }
 }
 
 function Stop-WinDivert {
@@ -212,7 +215,7 @@ conn.slow=Подключение занимает больше времени. �
 conn.retry=Повторная попытка подключения...
 wait.install=Установка Cloudflare WARP
 wait.uninstall=Удаление Cloudflare WARP
-wait.winws=Запуск модуля обхода (winws)
+wait.winws=Запуск модуля обхода (winws2)
 wait.daemon=Ожидание службы WARP
 wait.connect=Подключение WARP
 wait.ip=Определение IP-адреса
@@ -289,9 +292,11 @@ conn.auto=Автозапуск профиля
 conn.delay=Задержка автозапуска
 conn.delay.instant=нет (сразу)
 conn.dns=Сброс кэша DNS
+conn.warp=Запрет для WARP
 conn.i1=Включить / выключить автозапуск профиля
 conn.i2=Задать задержку автозапуска
 conn.i3=Включить / выключить сброс кэша DNS
+conn.i4=Включить / выключить обход для подключения к WARP
 conn.delay.ask=Задержка в секундах (0 - без задержки)
 conn.delay.bad=Некорректное значение.
 sys.title=СИСТЕМА
@@ -354,7 +359,7 @@ set.i3=Диагностика
 set.i3.d=доступность, статистика, подбор
 set.i4=Система
 set.i4.d=язык, ключ WARP+, обновления
-winws.fail=Модуль winws не запустился (возможен конфликт WinDivert или антивирус).
+winws.fail=Модуль winws2 не запустился (возможен конфликт WinDivert или антивирус).
 conn.flushdns=Очистка кэша DNS...
 conn.dl.warp=Загрузка Cloudflare WARP
 conn.warp.missing=Установка завершена, но warp-cli.exe не найден.
@@ -503,7 +508,7 @@ conn.slow=Connecting takes longer than usual. The bypass module was left running
 conn.retry=Retrying the connection...
 wait.install=Installing Cloudflare WARP
 wait.uninstall=Removing Cloudflare WARP
-wait.winws=Starting the bypass module (winws)
+wait.winws=Starting the bypass module (winws2)
 wait.daemon=Waiting for the WARP service
 wait.connect=Connecting WARP
 wait.ip=Detecting the IP address
@@ -580,9 +585,11 @@ conn.auto=Profile autostart
 conn.delay=Autostart delay
 conn.delay.instant=none (instant)
 conn.dns=Flush DNS cache
+conn.warp=Zapret for WARP
 conn.i1=Turn profile autostart on / off
 conn.i2=Set the autostart delay
 conn.i3=Turn DNS cache flush on / off
+conn.i4=Turn the bypass for the WARP connection on / off
 conn.delay.ask=Delay in seconds (0 - no delay)
 conn.delay.bad=Invalid value.
 sys.title=SYSTEM
@@ -645,7 +652,7 @@ set.i3=Diagnostics
 set.i3.d=availability, statistics, test
 set.i4=System
 set.i4.d=language, WARP+ key, updates
-winws.fail=The winws module did not start (possible WinDivert conflict or antivirus).
+winws.fail=The winws2 module did not start (possible WinDivert conflict or antivirus).
 conn.flushdns=Flushing the DNS cache...
 conn.dl.warp=Downloading Cloudflare WARP
 conn.warp.missing=Installation finished, but warp-cli.exe was not found.
@@ -966,12 +973,36 @@ $ProgramDataDir = if ($env:ProgramData) { $env:ProgramData } else { "C:\ProgramD
 $global:WarpCli = Join-Path $ProgramFilesDir "Cloudflare\Cloudflare WARP\warp-cli.exe"
 $WarpSettingsPath = Join-Path $ProgramDataDir "Cloudflare\settings.json"
 
+# ---------------------------------------------------------
+# zapret 2.x (winws2 + Lua) layout
+# 2.0.0 and newer ship bin\winws2.exe and the lua\ scripts that
+# implement --lua-desync. The old single-exe winws.exe is kept only
+# as a fallback for a cache left by WarpBypass 5.1.x or older.
+# ---------------------------------------------------------
+$ZapretBinDir = "$ZapretDir\bin"
+$WarpAssistDir = "$StorageDir\warp"
+$WarpDomainList = "$WarpAssistDir\warp-domains.txt"
+$WarpIpList = "$WarpAssistDir\warp-ips.txt"
+$global:ZapretEnvMap = $null
+
+# Ports the Cloudflare WARP tunnel runs on. zapret has to see them,
+# otherwise the DPI filter never receives the WARP handshake.
+$WarpTunnelPorts = @("2408", "500", "1701", "4500")
+
+function Get-WinwsExePath {
+    foreach ($Name in @("winws2.exe", "winws.exe")) {
+        $Path = Join-Path $ZapretBinDir $Name
+        if (Test-Path $Path) { return $Path }
+    }
+    return $null
+}
+
 $ConfigPath = "$StorageDir\config.json"
 $PingListPath = "$StorageDir\ping_list.txt"
 
 Clear-Host
 
-$DefaultConfig = @{ AutoPreset = $false; LastPreset = ""; AutoPresetTimeout = 0; Language = ""; PendingRuRouting = $false; AutoPing = 1; DnsFix = $false; IgnoredVersion = "0.0"; AutoUpdate = $true; PingInterval = 30; WarpLicense = "" }
+$DefaultConfig = @{ AutoPreset = $false; LastPreset = ""; AutoPresetTimeout = 0; Language = ""; PendingRuRouting = $false; AutoPing = 1; DnsFix = $false; IgnoredVersion = "0.0"; AutoUpdate = $true; PingInterval = 30; WarpLicense = ""; WarpAssist = $true }
 
 $FirstRun = -not (Test-Path $ConfigPath)
 if (-not $FirstRun) {
@@ -1183,7 +1214,7 @@ function Check-AppUpdate {
                 $UpdateChoice = Read-Confirm (T 'upd.ask') $true
                 
                 if ($UpdateChoice) {
-                    $DownloadUrl = "https://raw.githubusercontent.com/BushHub/WarpBypass/$($ReleaseInfo.tag_name)/WarpBypass.bat"
+                    $DownloadUrl = "https://raw.githubusercontent.com/Anakonda124/WarpBypass/$($ReleaseInfo.tag_name)/WarpBypass.bat"
                     $BatPath = $env:WARP_BAT_PATH
                     $TempFile = "$env:TEMP\WarpBypass_new.bat"
                     $UpdaterBat = "$env:TEMP\WarpBypass_updater.bat"
@@ -1239,7 +1270,8 @@ function Check-Updates {
         return
     }
     
-    $WinwsPath = if (Test-Path "$ZapretDir\bin\winws.exe") { "$ZapretDir\bin\winws.exe" } else { "" }
+    # zapret 2.x is required: a cache that only has the old winws.exe cannot run the Lua strategies
+    $WinwsPath = if (Test-Path "$ZapretBinDir\winws2.exe") { "$ZapretBinDir\winws2.exe" } else { "" }
     $RepoAPI = "https://api.github.com/repos/Flowseal/zapret-discord-youtube/commits/main"
     $VersionFile = "$StorageDir\zapret_version.txt"
     $LastCheckFile = "$StorageDir\last_check.txt"
@@ -1277,7 +1309,7 @@ function Check-Updates {
             if (Test-Path $TmpDir) { Remove-Item $TmpDir -Recurse -Force -ErrorAction SilentlyContinue }
             Expand-Archive -Path $ZapretZip -DestinationPath $TmpDir -Force
             $ExtractedDir = Get-ChildItem -Path $TmpDir -Directory | Where-Object { $_.Name -like "zapret-discord-youtube*" } | Select-Object -First 1
-            if (-not $ExtractedDir -or -not (Test-Path "$($ExtractedDir.FullName)\bin\winws.exe")) {
+            if (-not $ExtractedDir -or -not (Test-Path "$($ExtractedDir.FullName)\bin\winws2.exe")) {
                 throw (T 'zap.badarchive')
             }
             try { Stop-WinDivert } catch {}
@@ -1285,10 +1317,10 @@ function Check-Updates {
             New-Item -ItemType Directory -Path $ZapretDir -Force | Out-Null
             Copy-Item -Path "$($ExtractedDir.FullName)\*" -Destination $ZapretDir -Recurse -Force
             if ($global:LatestSHA) { Out-File -FilePath $VersionFile -InputObject $global:LatestSHA -Force; Out-File -FilePath $LastCheckFile -InputObject ((Get-Date).ToString()) -Force }
-            $global:ZapretEnvBlock = $null
+            $global:ZapretEnvMap = $null
         } catch {
             Write-Fail (T 'zap.updfail' $_.Exception.Message)
-            if (-not (Test-Path "$ZapretDir\bin\winws.exe")) { Write-Note (T 'zap.missing') "Red" }
+            if (-not (Test-Path "$ZapretBinDir\winws2.exe")) { Write-Note (T 'zap.missing') "Red" }
             Start-Sleep -Seconds 2
         } finally {
             Remove-Item $ZapretZip -ErrorAction SilentlyContinue
@@ -1297,34 +1329,196 @@ function Check-Updates {
     }
 }
 
-function Get-ZapretArgs ($BatFile) {
-    $GameFilterTCP = "12"
-    $GameFilterUDP = "12"
+# ---------------------------------------------------------
+# Reading a zapret 2.x strategy
+#
+# A strategy .bat is no longer a single winws.exe line with --dpi-desync.
+# It exports settings through service.bat, defines BIN/LISTS/LUA, then
+# starts winws2.exe with a caret-continued argument list, Lua modules in
+# --lua-init and shared --template/--import blocks. WarpBypass starts the
+# engine itself (to own the process), so it has to rebuild that exact
+# command line instead of showing a window.
+# ---------------------------------------------------------
+
+# Variables exported by service.bat: Game Filter ranges, YouTube WS, user lists
+function Get-ZapretEnvMap {
+    if ($null -ne $global:ZapretEnvMap) { return $global:ZapretEnvMap }
+    $Map = @{}
     try {
-        $EnvBlock = if ($global:ZapretEnvBlock) { $global:ZapretEnvBlock } else { $global:ZapretEnvBlock = cmd.exe /c "cd /d `"$ZapretDir`" && call service.bat load_game_filter && call service.bat load_user_lists && set"; $global:ZapretEnvBlock }
-        foreach ($Line in $EnvBlock) {
-            if ($Line -match "^GameFilterTCP=(.*)$") { $GameFilterTCP = $Matches[1] }
-            if ($Line -match "^GameFilterUDP=(.*)$") { $GameFilterUDP = $Matches[1] }
+        $Cmd = "cd /d `"$ZapretDir`" && call service.bat load_game_filter && call service.bat load_youtube_ws && call service.bat load_user_lists && set"
+        foreach ($Line in (cmd.exe /c $Cmd)) {
+            if ($Line -match "^([A-Za-z0-9_]+)=(.*)$") { $Map[$Matches[1]] = $Matches[2] }
         }
     } catch {}
-    
-    $BatContent = Get-Content $BatFile -Raw
-    $BatContent = $BatContent -replace "\^\r?\n", " "
-    $BatContent = $BatContent -replace "\^\n", " "
-    
-    if ($BatContent -match "(?ms)winws\.exe`"?\s+(.*)$") {
-        $ArgsStr = $Matches[1].Trim()
-        $ArgsStr = $ArgsStr -replace "%BIN%", "$ZapretDir\bin\"
-        $ArgsStr = $ArgsStr -replace "%LISTS%", "$ZapretDir\lists\"
-        $ArgsStr = $ArgsStr -replace "%GameFilterTCP%", $GameFilterTCP
-        $ArgsStr = $ArgsStr -replace "%GameFilterUDP%", $GameFilterUDP
-        $ArgsStr = $ArgsStr -replace "%~dp0", "$ZapretDir\"
-        $ArgsStr = ($ArgsStr -split "\r?\n")[0].Trim()
-        return $ArgsStr
-    }
-    return $null
+    $global:ZapretEnvMap = $Map
+    return $Map
 }
 
+# Variables the strategy defines for itself (BIN, LISTS, LUA, ...)
+function Get-ZapretLocalVars ($BatContent) {
+    $Vars = @{
+        BIN   = "$ZapretDir\bin\"
+        LISTS = "$ZapretDir\lists\"
+        LUA   = "$ZapretDir\lua\"
+    }
+    foreach ($M in [regex]::Matches($BatContent, '(?im)^[ \t]*set[ \t]+"([A-Za-z0-9_]+)=(.*)"[ \t]*$')) {
+        $Vars[$M.Groups[1].Value] = $M.Groups[2].Value
+    }
+    return $Vars
+}
+
+# %~dp0 and %NAME%. An undefined name becomes empty, exactly like cmd.exe.
+# A value can itself contain %~dp0 or another name (set "BIN=%~dp0bin\"), so
+# repeat until the text stops changing.
+function Expand-ZapretVars ($Text, $Vars) {
+    $Result = [string]$Text
+    for ($Pass = 0; $Pass -lt 4; $Pass++) {
+        $Before = $Result
+        $Result = $Result.Replace("%~dp0", "$ZapretDir\")
+        $Names = [regex]::Matches($Result, '%([A-Za-z0-9_]+)%') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+        foreach ($Name in $Names) {
+            $Value = ""
+            if ($Vars.ContainsKey($Name)) { $Value = [string]$Vars[$Name] }
+            $Result = $Result.Replace("%$Name%", $Value)
+        }
+        if ($Result -eq $Before) { break }
+    }
+    return $Result
+}
+
+# A strategy is launched from bin, so "../lua/x.lua" is valid there. WarpBypass
+# starts the engine with its own working directory, so make every path absolute.
+function Resolve-ZapretLuaPaths ($ArgsStr) {
+    foreach ($M in [regex]::Matches($ArgsStr, '(?i)--lua-init=@"([^"]+)"')) {
+        $Raw = $M.Groups[1].Value
+        if (-not $Raw -or [IO.Path]::IsPathRooted($Raw)) { continue }
+        $Full = ""
+        try { $Full = [IO.Path]::GetFullPath((Join-Path $ZapretBinDir $Raw)) } catch { continue }
+        $ArgsStr = $ArgsStr.Replace($M.Value, '--lua-init=@"' + $Full + '"')
+    }
+    return $ArgsStr
+}
+
+function Get-ZapretArgs ($BatFile) {
+    $BatContent = Get-Content $BatFile -Raw -ErrorAction SilentlyContinue
+    if (-not $BatContent) { return $null }
+
+    $Vars = Get-ZapretEnvMap
+    # service.bat always defines these, but never leave a strategy with an
+    # empty port list if it could not be read
+    foreach ($Fallback in @(@("GameFilterTCP", "12"), @("GameFilterUDP", "12"), @("YoutubeWSOptions", ""), @("YoutubeWSProfile", ""))) {
+        if (-not $Vars.ContainsKey($Fallback[0])) { $Vars[$Fallback[0]] = $Fallback[1] }
+    }
+    $LocalVars = Get-ZapretLocalVars $BatContent
+    foreach ($Key in @($LocalVars.Keys)) { $Vars[$Key] = $LocalVars[$Key] }
+
+    # Join the caret continuations into one line
+    $Flat = [regex]::Replace($BatContent, '\^[ \t]*\r?\n', ' ')
+    $Flat = [regex]::Replace($Flat, '[ \t]*\r?\n[ \t]*', ' ')
+
+    $Match = [regex]::Match($Flat, '(?i)winws2?\.exe"?\s+(--.*)$')
+    if (-not $Match.Success) { return $null }
+
+    $ArgsStr = Expand-ZapretVars $Match.Groups[1].Value $Vars
+    $ArgsStr = Resolve-ZapretLuaPaths $ArgsStr
+    $ArgsStr = [regex]::Replace($ArgsStr, '\s+', ' ').Trim()
+    # an undefined variable leaves an empty list element behind ("80,443,")
+    $ArgsStr = [regex]::Replace($ArgsStr, '(?:\s*,\s*)+,', ',')
+    $ArgsStr = [regex]::Replace($ArgsStr, ',(?=\s|$)', '')
+    return (Add-WarpAssist $ArgsStr)
+}
+
+# ---------------------------------------------------------
+# Zapret for the WARP connection itself
+#
+# The general strategies only cover YouTube/Discord/Google traffic.
+# The WARP client talks to Cloudflare on hosts that are not in those
+# lists, so on a Russian ISP the tunnel handshake is dropped before the
+# tunnel even exists. These extra strategies put the WARP endpoints
+# under the same DPI masking:
+#   - WARP API: registration and connectivity over plain HTTPS (TCP 443)
+#   - WARP UDP: the tunnel itself, WireGuard on UDP 2408 (+ TCP fallback)
+# ---------------------------------------------------------
+
+function Initialize-WarpAssist {
+    try {
+        if (-not (Test-Path $WarpAssistDir)) { New-Item -ItemType Directory -Path $WarpAssistDir -Force -ErrorAction Stop | Out-Null }
+    } catch { return }
+
+    # A plain entry also covers every subdomain, so "cloudflareclient.com"
+    # alone is enough. The explicit hosts stay for readability.
+    $Domains = @(
+        "cloudflareclient.com"
+        "engage.cloudflareclient.com"
+        "api.cloudflareclient.com"
+        "zero-trust-client.cloudflareclient.com"
+        "connectivity.cloudflareclient.com"
+        "download.cloudflareclient.com"
+        "warp.plus"
+    )
+    # Cloudflare anycast ranges a WARP endpoint can be handed out from
+    $Ips = @(
+        "162.159.192.0/24"
+        "162.159.193.0/24"
+        "162.159.195.0/24"
+        "162.159.204.0/24"
+        "188.114.96.0/22"
+        "190.93.240.0/20"
+    )
+
+    try {
+        $Old = if (Test-Path $WarpDomainList) { @(Get-Content $WarpDomainList -ErrorAction SilentlyContinue) } else { @() }
+        if (($Old -join "|") -ne ($Domains -join "|")) { Set-Content -LiteralPath $WarpDomainList -Value $Domains -Encoding ASCII }
+        $Old = if (Test-Path $WarpIpList) { @(Get-Content $WarpIpList -ErrorAction SilentlyContinue) } else { @() }
+        if (($Old -join "|") -ne ($Ips -join "|")) { Set-Content -LiteralPath $WarpIpList -Value $Ips -Encoding ASCII }
+    } catch {}
+}
+
+function Add-WarpAssist ($ArgsStr) {
+    if (-not $Config -or -not $Config.WarpAssist) { return $ArgsStr }
+    Initialize-WarpAssist
+
+    # 1. WinDivert has to receive the WARP ports, otherwise no strategy sees them
+    $Ports = $WarpTunnelPorts -join ','
+    foreach ($Opt in @("--wf-tcp-out", "--wf-udp-out")) {
+        $Pattern = [regex]::Escape($Opt) + '=([^ ]*)'
+        if ($ArgsStr -match $Pattern) {
+            $Current = $Matches[1]
+            $List = @($Current -split ',' | Where-Object { $_ -ne "" })
+            foreach ($Port in $WarpTunnelPorts) { if ($List -notcontains $Port) { $List += $Port } }
+            $ArgsStr = $ArgsStr.Replace("$Opt=$Current", "$Opt=$($List -join ',')")
+        } else {
+            $ArgsStr = "$Opt=$Ports " + $ArgsStr
+        }
+    }
+
+    # 2. Extra strategies. --template=i / --template=h are declared by the
+    #    strategy itself, so only reuse them when they are really there.
+    $ImportI = if ($ArgsStr -match '(?i)--template=i\b') { ' --import=i' } else { '' }
+    $ImportH = if ($ArgsStr -match '(?i)--template=h\b') { ' --import=h' } else { '' }
+    $Ips = '"' + $WarpIpList + '"'
+    $Domains = '"' + $WarpDomainList + '"'
+
+    # Registration / connectivity / auth: ordinary TLS, same masking as a domain strategy
+    $ArgsStr += ' --new --name="WARP API" --filter-tcp=443 --hostlist=' + $Domains + $ImportH +
+                ' --payload=tls_client_hello,http_req' +
+                ' --lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=8' +
+                ' --lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum'
+
+    # The tunnel: WireGuard over UDP 2408 where the DPI drops the handshake
+    $ArgsStr += ' --new --name="WARP UDP" --filter-udp=' + $Ports + ' --ipset=' + $Ips + $ImportI +
+                ' --payload=all --out-range=-n8' +
+                ' --lua-desync=fake:blob=ACTIVE_GAME:repeats=12:payload=all'
+
+    # TCP fallback of the tunnel (when UDP is blocked completely)
+    $ArgsStr += ' --new --name="WARP TCP" --filter-tcp=' + $Ports + ' --ipset=' + $Ips + $ImportI +
+                ' --payload=all --out-range=-n8' +
+                ' --lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=8:payload=all'
+    return $ArgsStr
+}
+
+# The "Russia direct" rule lists stay in the original project on purpose: they are
+# plain data, and keeping them there means they keep updating without a fork sync.
 $BypassListBaseUrl = "https://raw.githubusercontent.com/BushHub/WarpBypass/main"
 $BypassCacheDir    = "$StorageDir\bypass"
 
@@ -1747,10 +1941,10 @@ function Start-Benchmark {
         Write-Host (" -> " + (T 'bench.testing' $FileName) + " ") -NoNewline -ForegroundColor Gray
         
         $ArgsStr = Get-ZapretArgs $File.FullName
+        $WinwsPath = Get-WinwsExePath
         $ZapretJob = $null
-        if ($null -ne $ArgsStr) {
-            $WinwsPath = "$ZapretDir\bin\winws.exe"
-            $ZapretJob = Start-Process -FilePath $WinwsPath -ArgumentList $ArgsStr -WorkingDirectory "$ZapretDir\bin" -WindowStyle Hidden -PassThru
+        if ($null -ne $ArgsStr -and $WinwsPath) {
+            $ZapretJob = Start-Process -FilePath $WinwsPath -ArgumentList $ArgsStr -WorkingDirectory $ZapretBinDir -WindowStyle Hidden -PassThru
             Add-WinwsToJob $ZapretJob
         } else {
             $ZapretJob = Start-Process -FilePath $File.FullName -WorkingDirectory (Split-Path $File.FullName) -WindowStyle Hidden -PassThru
@@ -1989,10 +2183,12 @@ function Show-ConnectionSettings {
         Write-OnOff (T 'conn.auto') ([bool]$Config.AutoPreset)
         if ($Config.AutoPresetTimeout -eq 0) { Write-Row (T 'conn.delay') (T 'conn.delay.instant') "Cyan" } else { Write-Row (T 'conn.delay') (T 'sec' $Config.AutoPresetTimeout) "Green" }
         Write-OnOff (T 'conn.dns') ([bool]$Config.DnsFix)
+        Write-OnOff (T 'conn.warp') ([bool]$Config.WarpAssist)
         Write-Rule
         Write-Item "1" (T 'conn.i1') "White"
         Write-Item "2" (T 'conn.i2') "White"
         Write-Item "3" (T 'conn.i3') "White"
+        Write-Item "4" (T 'conn.i4') "White"
         Write-Item "0" (T 'back') "Gray"
         Write-Rule
         
@@ -2010,6 +2206,7 @@ function Show-ConnectionSettings {
                 }
             }
             "3" { $Config.DnsFix = -not $Config.DnsFix; Save-Config }
+            "4" { $Config.WarpAssist = -not $Config.WarpAssist; Save-Config }
             "0" { return }
         }
     }
@@ -2285,8 +2482,9 @@ function Start-Winws ($BatFile) {
     $Sw = [Diagnostics.Stopwatch]::StartNew()
     Show-Busy $Label 0 0
     $ArgsStr = Get-ZapretArgs $BatFile
-    if ($null -ne $ArgsStr) {
-        $Job = Start-Process -FilePath "$ZapretDir\bin\winws.exe" -ArgumentList $ArgsStr -WorkingDirectory "$ZapretDir\bin" -WindowStyle Hidden -PassThru
+    $WinwsPath = Get-WinwsExePath
+    if ($null -ne $ArgsStr -and $WinwsPath) {
+        $Job = Start-Process -FilePath $WinwsPath -ArgumentList $ArgsStr -WorkingDirectory $ZapretBinDir -WindowStyle Hidden -PassThru
     } else {
         $Job = Start-Process -FilePath $BatFile -WorkingDirectory (Split-Path $BatFile) -WindowStyle Hidden -PassThru
     }
@@ -2295,7 +2493,7 @@ function Start-Winws ($BatFile) {
     $SeenAt = -1
     for ($Tick = 0; $Tick -lt 44; $Tick++) {
         if ($Tick % 2 -eq 0) {
-            $Alive = [bool](Get-Process -Name "winws" -ErrorAction SilentlyContinue)
+            $Alive = [bool](Get-Process -Name $WinwsProcessNames -ErrorAction SilentlyContinue)
             if ($Alive -and $SeenAt -lt 0) { $SeenAt = $Tick }
             if (-not $Alive) { $SeenAt = -1 }
             if ($Alive -and ($Tick - $SeenAt) -ge 4) { break }
@@ -2303,7 +2501,7 @@ function Start-Winws ($BatFile) {
         Show-Busy $Label $Tick $Sw.Elapsed.TotalSeconds
         Start-Sleep -Milliseconds 250
     }
-    $Started = [bool](Get-Process -Name "winws" -ErrorAction SilentlyContinue)
+    $Started = [bool](Get-Process -Name $WinwsProcessNames -ErrorAction SilentlyContinue)
     Complete-Busy $Label $Started $Sw.Elapsed.TotalSeconds
     if (-not $Started) { Write-Fail (T 'winws.fail') }
 }
@@ -2825,7 +3023,7 @@ function Launch-Tunnel ($BatFile) {
         }
         
         $MyPID = $PID
-        $Watchdog = Start-Process powershell -PassThru -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-Command', "while (Get-Process -Id $MyPID -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Stop-Process -Name winws -Force -ErrorAction SilentlyContinue; & '$WarpCli' --accept-tos disconnect") -WindowStyle Hidden
+        $Watchdog = Start-Process powershell -PassThru -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-Command', "while (Get-Process -Id $MyPID -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Stop-Process -Name winws2,winws -Force -ErrorAction SilentlyContinue; & '$WarpCli' --accept-tos disconnect") -WindowStyle Hidden
         
         # Initial draw of the menu
         Clear-Host

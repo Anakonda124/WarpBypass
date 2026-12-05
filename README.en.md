@@ -2,15 +2,21 @@
 
 [Русский](README.md) | **English**
 
+> **Fork.** This is a fork of [BushHub/WarpBypass](https://github.com/BushHub/WarpBypass) maintained by
+> [Anakonda124](https://github.com/Anakonda124). The original project and all of its logic belong to
+> [BUSH](https://github.com/BushHub). This fork adds **zapret 2.0** support (`winws2.exe` + Lua strategies)
+> and DPI bypass for the Cloudflare WARP connection itself. Licensed under MIT, as the original.
+> Questions about this build — in [this repository's issues](https://github.com/Anakonda124/WarpBypass/issues).
+
 <img src=".github/assets/banner.png" alt="WarpBypass Banner" width="100%">
 <p align="center">
-  <a href="https://github.com/BushHub/WarpBypass/releases/latest"><img src="https://img.shields.io/github/v/release/BushHub/WarpBypass?style=for-the-badge&logo=github&color=blue" alt="Latest Release"></a>
-  <a href="https://github.com/BushHub/WarpBypass/releases"><img src="https://img.shields.io/github/downloads/BushHub/WarpBypass/total?style=for-the-badge&logo=github&color=brightgreen" alt="Total Downloads"></a>
-  <a href="https://github.com/BushHub/WarpBypass/stargazers"><img src="https://img.shields.io/github/stars/BushHub/WarpBypass?style=for-the-badge&logo=github&color=yellow" alt="Stars"></a>
-  <a href="https://github.com/BushHub/WarpBypass/issues"><img src="https://img.shields.io/github/issues/BushHub/WarpBypass?style=for-the-badge&logo=github&color=orange" alt="Issues"></a>
-  <a href="https://github.com/BushHub/WarpBypass/blob/main/LICENSE"><img src="https://img.shields.io/github/license/BushHub/WarpBypass?style=for-the-badge&color=blueviolet" alt="License"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/releases/latest"><img src="https://img.shields.io/github/v/release/Anakonda124/WarpBypass?style=for-the-badge&logo=github&color=blue" alt="Latest Release"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/releases"><img src="https://img.shields.io/github/downloads/Anakonda124/WarpBypass/total?style=for-the-badge&logo=github&color=brightgreen" alt="Total Downloads"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/stargazers"><img src="https://img.shields.io/github/stars/Anakonda124/WarpBypass?style=for-the-badge&logo=github&color=yellow" alt="Stars"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/issues"><img src="https://img.shields.io/github/issues/Anakonda124/WarpBypass?style=for-the-badge&logo=github&color=orange" alt="Issues"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Anakonda124/WarpBypass?style=for-the-badge&color=blueviolet" alt="License"></a>
   <img src="https://img.shields.io/badge/OS-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows" alt="Windows Support">
-  <a href="https://github.com/BushHub"><img src="https://img.shields.io/badge/Author-BUSH-9c27b0?style=for-the-badge&logo=github" alt="Author BUSH"></a>
+  <a href="https://github.com/BushHub"><img src="https://img.shields.io/badge/upstream-BUSH-9c27b0?style=for-the-badge&logo=github" alt="Upstream BUSH"></a>
   <a href="https://t.me/bushsquad"><img src="https://img.shields.io/badge/Telegram-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Community"></a>
   <a href="https://discord.gg/ebush"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Server"></a>
 </p>
@@ -21,9 +27,27 @@ It is made for people who need Discord (voice channels and streams), video hosti
 
 ---
 
+## What changed compared to the original
+
+The fork exists for one reason: WarpBypass 5.1.1 launched `winws.exe` from zapret 1.x, but `Flowseal/zapret-discord-youtube` moved to **2.0.0** — the `winws2.exe` engine with Lua strategies. The old code broke: it parsed a single-line `winws.exe` call, while a new profile is a multi-line `--wf-*-out` + `--lua-init` + `--template/--import` + `--lua-desync` command.
+
+| Item | Before (5.1.1) | Now (5.2.0) |
+|---|---|---|
+| Engine | `bin\winws.exe` | `bin\winws2.exe` (falls back to `winws.exe`) |
+| Profile parsing | one line after `winws.exe` | caret joining, any `set "VAR=..."`, `%~dp0` and every variable from `service.bat` |
+| Lua modules | — | `--lua-init` with absolute paths (including `..\lua\` from YouTube WS) |
+| Templates | — | `--template`/`--import` passed through untouched |
+| Zapret for WARP | not covered | `WARP API`, `WARP UDP`, `WARP TCP` profiles + ports 2408/500/1701/4500 in the WinDivert filter |
+| Setting | — | "Settings → Connection → Zapret for WARP" (on by default) |
+| Self-update | from `BushHub/WarpBypass` | from this repository (otherwise the fork would replace itself with upstream) |
+
+The "Russia direct" lists (`ru_bypass_*.txt`) still come from the original repository: they are data, and that way they stay fresh without a fork sync.
+
+---
+
 ## How it works
 
-1. **Zapret (`winws`)** masks packets so that your ISP does not interfere with the connection to Cloudflare WARP.
+1. **Zapret 2 (`winws2` + Lua scripts)** masks packets so that your ISP does not interfere with the connection to Cloudflare WARP. A profile is a strategy in zapret2 terms: `--lua-init`, `--template/--import` and `--lua-desync`.
 2. **Cloudflare WARP** brings the tunnel up. As soon as it is connected, Zapret stops automatically: the tunnel does not need it.
 3. **"Russia direct"** (optional) sends Russian domains and IP addresses around WARP, so banks, government services and similar sites work as usual.
 
@@ -40,6 +64,7 @@ It is made for people who need Discord (voice channels and streams), video hosti
 
 **Bypassing blocks**
 - Profile test: the program checks the Zapret profiles one by one (TLS connection to YouTube and Discord) and suggests the best one for your ISP.
+- Zapret for WARP itself: three extra strategies are added to the chosen profile and cover the Cloudflare connection — registration and connectivity over HTTPS (TCP 443) and the WireGuard tunnel on UDP 2408 (plus ports 500, 1701, 4500 and the TCP fallback). Without them a Russian ISP often cannot bring the tunnel up at all. Can be turned off in "Settings → Connection → Zapret for WARP".
 - Zapret runs only while WARP is connecting and always exits together with the program, even if the window is closed with the X button.
 
 **"Russia direct" routing**
@@ -62,7 +87,7 @@ It is made for people who need Discord (voice channels and streams), video hosti
 
 ## Quick start
 
-1. [Download the latest `WarpBypass.bat`](https://github.com/BushHub/WarpBypass/releases/latest/download/WarpBypass.bat) and run it.
+1. [Download the latest `WarpBypass.bat`](https://github.com/Anakonda124/WarpBypass/releases/latest/download/WarpBypass.bat) and run it.
 2. Windows may show an "Unable to verify the publisher" warning: the file has no digital signature. Confirm the launch, then the UAC prompt (administrator rights are needed for services, the driver and network settings).
 3. Go through the first-run wizard: language, automatic updates, "Russia direct", profile. If you just press Enter, the recommended values are chosen (profile `general (ALT12)`).
 4. The program downloads the components, installs WARP, connects and opens the session screen.
@@ -88,7 +113,7 @@ In the main menu enter a profile number, `S` opens the settings, `Q` closes the 
 
 | Section | Contents |
 |---|---|
-| **Connection** | Autostart of the last profile, autostart delay (0 sec by default), DNS cache flush before connecting |
+| **Connection** | Autostart of the last profile, autostart delay (0 sec by default), DNS cache flush before connecting, Zapret for WARP |
 | **Routing** | "Russia direct": enable, update the list, show the rules, disable |
 | **Diagnostics** | Availability check (mode, interval, host list), WARP statistics, profile test |
 | **System** | Interface language, WARP+ key, automatic updates, settings reset, uninstall |
@@ -99,7 +124,7 @@ In the main menu enter a profile number, `S` opens the settings, `Q` closes the 
 
 - Program files live in `%LOCALAPPDATA%\WarpBypass` (settings, Zapret, rule lists). "Settings → System → Uninstall" removes them.
 - If Cloudflare WARP is not installed, the program downloads it from Cloudflare and installs it.
-- Zapret is downloaded from the [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) repository; the WinDivert driver is used only while `winws` is running.
+- Zapret is downloaded from the [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) repository (`main`, 2.x with `winws2.exe` and Lua scripts); the WinDivert driver is used only while `winws2` is running.
 - The `CloudflareWARP` service is set to manual start and the autostart of the WARP client window is disabled: the tunnel is controlled by WarpBypass.
 - On a full uninstall you can remove the WARP client as well (yes by default) or keep it and restore its settings.
 
@@ -111,6 +136,8 @@ In the main menu enter a profile number, `S` opens the settings, `Q` closes the 
 
 **The profile does not work on my ISP.** Open "Settings → Diagnostics → Profile test": the program checks all profiles and suggests the best one. You can also turn on the DNS cache flush in "Settings → Connection".
 
+**WARP will not connect although the profile works.** Make sure "Zapret for WARP" is enabled in "Settings → Connection": it covers exactly the Cloudflare endpoints the client uses to register and to bring the tunnel up, which the ordinary profiles do not cover.
+
 **How do I check that the WARP+ key works?** After connecting, the "External IP address" line should be marked `[WARP+]`. Keys from public sources often have no free devices left, then it stays `[WARP]`.
 
 **Why does connecting take up to a minute after the rules are applied?** The WARP service reloads more than a thousand routing rules. This is expected, a progress indicator is shown.
@@ -119,9 +146,9 @@ In the main menu enter a profile number, `S` opens the settings, `Q` closes the 
 
 **Cloudflare WARP does not download (не скачивается Cloudflare WARP).** Your ISP may block `downloads.cloudflareclient.com`. The program tries several addresses and `winget`, and shows the reason if all of them fail. Download the Cloudflare WARP installer (the `.msi` file) manually from [1.1.1.1](https://1.1.1.1), using a browser or a VPN, and put it next to `WarpBypass.bat`, in `%LOCALAPPDATA%\WarpBypass` or in Downloads: on the next start the program finds and installs it by itself. You can also simply install WARP from 1.1.1.1 and start the program again.
 
-**How do I update?** The program offers an update at startup. Manually: download the [latest release](https://github.com/BushHub/WarpBypass/releases/latest) and replace the file.
+**How do I update?** The program offers an update at startup. Manually: download the [latest release](https://github.com/Anakonda124/WarpBypass/releases/latest) and replace the file.
 
-Did not find an answer? Open an [issue](https://github.com/BushHub/WarpBypass/issues/new/choose) or ask in [Telegram](https://t.me/bushsquad) / [Discord](https://discord.gg/ebush).
+Did not find an answer? Open an [issue](https://github.com/Anakonda124/WarpBypass/issues/new/choose). The original project community lives in [Telegram](https://t.me/bushsquad) / [Discord](https://discord.gg/ebush); for this fork please use the issues.
 
 ---
 
@@ -131,7 +158,7 @@ Windows 10 or 11, administrator rights, an Internet connection. The built-in Win
 
 ## Tech stack
 
-* **[zapret](https://github.com/Flowseal/zapret-discord-youtube):** low-level packet masking.
+* **[zapret](https://github.com/Flowseal/zapret-discord-youtube) 2.x:** low-level packet masking; the `winws2` engine and Lua strategies (`--lua-desync`).
 * **Cloudflare WARP (`warp-cli`):** the official console client that provides the tunnel.
 
 ---
@@ -141,4 +168,4 @@ Windows 10 or 11, administrator rights, an Internet connection. The built-in Win
 If the project is useful to you, give the repository a **Star** (the button at the top right of this page).
 
 ---
-*Created by BUSH*
+*Original created by BUSH. Fork with zapret 2.0 support — Anakonda124.*

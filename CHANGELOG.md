@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to this fork of [WarpBypass](https://github.com/BushHub/WarpBypass).
+
+The fork continues the upstream version numbering. Everything up to **5.1.1** is the work of
+[BUSH](https://github.com/BushHub); entries below are changes made in this fork.
+
+## [5.2.0] — 2026-12-05
+
+### Added
+
+- **zapret 2.0 support.** `Flowseal/zapret-discord-youtube` 2.0.0 replaced the single-exe `winws.exe`
+  with the `winws2.exe` engine and Lua strategies. WarpBypass now launches `winws2.exe` (falling back
+  to `winws.exe` if an older cache is present) and understands the new strategy format.
+- **Zapret for the WARP connection itself.** The general strategies only cover YouTube/Discord/Google,
+  but the WARP client talks to Cloudflare on hosts that are in none of those lists, so on a Russian ISP
+  the tunnel handshake was dropped before the tunnel existed. Three strategies are now added to the
+  chosen profile:
+  - `WARP API` — registration/connectivity over HTTPS (TCP 443) for `cloudflareclient.com`, `warp.plus`;
+  - `WARP UDP` — the WireGuard tunnel on UDP 2408 (plus 500, 1701, 4500), limited to Cloudflare ranges;
+  - `WARP TCP` — the TCP fallback of the tunnel.
+  The WARP ports are also added to `--wf-tcp-out` / `--wf-udp-out`, otherwise WinDivert never sees them.
+- `WarpAssist` config key and a "Settings → Connection → Zapret for WARP" switch (on by default).
+- `CHANGELOG.md`.
+
+### Changed
+
+- Strategy parsing rewritten for zapret 2.x: caret continuations are joined, the calling `.bat` is no
+  longer truncated at its first line, every `set "VAR=..."` is honoured, and variables exported by
+  `service.bat` (`GameFilterTCP`, `GameFilterUDP`, `YoutubeWSProfile`, `YoutubeWSOptions`) are expanded
+  through `load_game_filter` + `load_youtube_ws` + `load_user_lists`.
+- `--template` / `--import` blocks are passed through instead of being dropped.
+- Relative `--lua-init` paths (`..\lua\wssize-*.lua`) are resolved to absolute ones, so loading no longer
+  depends on the working directory.
+- Process handling everywhere follows `winws2` as well as `winws`: stop, job object, start detection,
+  watchdog, `taskkill`.
+- `Check-Updates` requires `bin\winws2.exe`, so a 5.1.x cache is refreshed instead of being reused.
+- Self-update now points at this repository instead of `BushHub/WarpBypass`, otherwise a fork install
+  would silently replace itself with the upstream build.
+
+### Notes
+
+- The "Russia direct" rule lists (`ru_bypass_domain.txt`, `ru_bypass_ip.txt`) still come from the
+  original repository: they are plain data and stay fresh that way.
+- `LICENSE` retains the original MIT copyright notice and adds the forks' modifications notice.
+
+## Upstream baseline — 5.1.1
+
+Forked from [`BushHub/WarpBypass`](https://github.com/BushHub/WarpBypass) at commit `b785dff`
+("Fix WARP install failures and restore update checks (5.1.1)").

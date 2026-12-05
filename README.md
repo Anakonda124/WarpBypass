@@ -2,15 +2,21 @@
 
 **Русский** | [English](README.en.md)
 
+> **Форк.** Это форк [BushHub/WarpBypass](https://github.com/BushHub/WarpBypass), который поддерживает
+> [Anakonda124](https://github.com/Anakonda124). Оригинальный проект и вся его логика — [BUSH](https://github.com/BushHub).
+> Здесь добавлена поддержка **zapret 2.0** (`winws2.exe` + Lua-стратегии) и обход блокировок для самого
+> подключения к Cloudflare WARP. Лицензия — MIT, как у оригинала.
+> Вопросы по этой версии — в [Issues этого репозитория](https://github.com/Anakonda124/WarpBypass/issues).
+
 <img src=".github/assets/banner.png" alt="WarpBypass Banner" width="100%">
 <p align="center">
-  <a href="https://github.com/BushHub/WarpBypass/releases/latest"><img src="https://img.shields.io/github/v/release/BushHub/WarpBypass?style=for-the-badge&logo=github&color=blue" alt="Latest Release"></a>
-  <a href="https://github.com/BushHub/WarpBypass/releases"><img src="https://img.shields.io/github/downloads/BushHub/WarpBypass/total?style=for-the-badge&logo=github&color=brightgreen" alt="Total Downloads"></a>
-  <a href="https://github.com/BushHub/WarpBypass/stargazers"><img src="https://img.shields.io/github/stars/BushHub/WarpBypass?style=for-the-badge&logo=github&color=yellow" alt="Stars"></a>
-  <a href="https://github.com/BushHub/WarpBypass/issues"><img src="https://img.shields.io/github/issues/BushHub/WarpBypass?style=for-the-badge&logo=github&color=orange" alt="Issues"></a>
-  <a href="https://github.com/BushHub/WarpBypass/blob/main/LICENSE"><img src="https://img.shields.io/github/license/BushHub/WarpBypass?style=for-the-badge&color=blueviolet" alt="License"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/releases/latest"><img src="https://img.shields.io/github/v/release/Anakonda124/WarpBypass?style=for-the-badge&logo=github&color=blue" alt="Latest Release"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/releases"><img src="https://img.shields.io/github/downloads/Anakonda124/WarpBypass/total?style=for-the-badge&logo=github&color=brightgreen" alt="Total Downloads"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/stargazers"><img src="https://img.shields.io/github/stars/Anakonda124/WarpBypass?style=for-the-badge&logo=github&color=yellow" alt="Stars"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/issues"><img src="https://img.shields.io/github/issues/Anakonda124/WarpBypass?style=for-the-badge&logo=github&color=orange" alt="Issues"></a>
+  <a href="https://github.com/Anakonda124/WarpBypass/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Anakonda124/WarpBypass?style=for-the-badge&color=blueviolet" alt="License"></a>
   <img src="https://img.shields.io/badge/OS-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows" alt="Windows Support">
-  <a href="https://github.com/BushHub"><img src="https://img.shields.io/badge/Author-BUSH-9c27b0?style=for-the-badge&logo=github" alt="Author BUSH"></a>
+  <a href="https://github.com/BushHub"><img src="https://img.shields.io/badge/upstream-BUSH-9c27b0?style=for-the-badge&logo=github" alt="Upstream BUSH"></a>
   <a href="https://t.me/bushsquad"><img src="https://img.shields.io/badge/Telegram-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Community"></a>
   <a href="https://discord.gg/ebush"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Server"></a>
 </p>
@@ -21,9 +27,27 @@
 
 ---
 
+## Что изменено относительно оригинала
+
+Форк существует ради одной задачи: оригинальный WarpBypass 5.1.1 запускал `winws.exe` из zapret 1.x, а `Flowseal/zapret-discord-youtube` перешёл на **2.0.0** — движок `winws2.exe` и стратегии на Lua. Старый код сломался: он разбирал однострочный вызов `winws.exe`, а новый профиль — это многострочный `--wf-*-out` + `--lua-init` + `--template/--import` + `--lua-desync`.
+
+| Что | Было (5.1.1) | Стало (5.2.0) |
+|---|---|---|
+| Движок | `bin\winws.exe` | `bin\winws2.exe` (с откатом на `winws.exe`) |
+| Разбор профиля | одна строка после `winws.exe` | склейка `^`-переносов, любые `set "VAR=..."`, `%~dp0` и все переменные из `service.bat` |
+| Lua-модули | — | `--lua-init` с абсолютными путями (включая `..\lua\` из YouTube WS) |
+| Шаблоны | — | `--template`/`--import` передаются прозрачно |
+| Запрет для WARP | не покрывался | профили `WARP API`, `WARP UDP`, `WARP TCP` + порты 2408/500/1701/4500 в фильтре WinDivert |
+| Настройка | — | «Настройки → Подключение → Запрет для WARP» (вкл. по умолчанию) |
+| Автообновление | из `BushHub/WarpBypass` | из этого репозитория (иначе форк заменил бы себя апстримом) |
+
+Списки «Россия напрямую» (`ru_bypass_*.txt`) по-прежнему берутся из оригинального репозитория: это данные, и так они остаются свежими без синхронизации форка.
+
+---
+
 ## Как это работает
 
-1. **Zapret (`winws`)** маскирует пакеты, чтобы провайдер не мешал установить соединение с Cloudflare WARP.
+1. **Zapret 2 (`winws2` + Lua-скрипты)** маскирует пакеты, чтобы провайдер не мешал установить соединение с Cloudflare WARP. Профиль задаёт стратегию в терминах zapret2: `--lua-init`, `--template/--import` и `--lua-desync`.
 2. **Cloudflare WARP** поднимает туннель. Как только он подключён, Zapret автоматически останавливается: для работы туннеля он не нужен.
 3. **«Россия напрямую»** (по желанию) направляет российские домены и IP-адреса мимо WARP: банки, Госуслуги и другие сервисы работают как обычно.
 
@@ -40,6 +64,7 @@
 
 **Обход блокировок**
 - Подбор профиля: программа по очереди проверяет профили Zapret (TLS-соединение с YouTube и Discord) и предлагает лучший для вашего провайдера.
+- Запрет для самого WARP: к выбранному профилю добавляются три стратегии, закрывающие подключение к Cloudflare — регистрация и проверка связи по HTTPS (TCP 443) и сам туннель WireGuard на UDP 2408 (плюс порты 500, 1701, 4500 и TCP-резерв). Без них на российских провайдерах туннель часто не поднимается вообще. Отключается в «Настройки → Подключение → Запрет для WARP».
 - Zapret работает только пока подключается WARP и всегда завершается вместе с программой, даже если окно закрыто крестиком.
 
 **Маршрутизация «Россия напрямую»**
@@ -62,7 +87,7 @@
 
 ## Быстрый старт
 
-1. [Скачайте актуальный `WarpBypass.bat`](https://github.com/BushHub/WarpBypass/releases/latest/download/WarpBypass.bat) и запустите его.
+1. [Скачайте актуальный `WarpBypass.bat`](https://github.com/Anakonda124/WarpBypass/releases/latest/download/WarpBypass.bat) и запустите его.
 2. Windows может показать предупреждение «Не удаётся проверить издателя»: файл не имеет цифровой подписи. Подтвердите запуск, затем запрос UAC (права администратора нужны для служб, драйвера и сетевых настроек).
 3. Пройдите мастер первого запуска: язык, автообновление, «Россия напрямую», профиль. Если просто нажимать Enter, будут выбраны рекомендуемые значения (профиль `general (ALT12)`).
 4. Программа загрузит компоненты, установит WARP, подключится и откроет экран сеанса.
@@ -88,7 +113,7 @@
 
 | Раздел | Что внутри |
 |---|---|
-| **Подключение** | Автозапуск последнего профиля, задержка автозапуска (0 сек по умолчанию), сброс кэша DNS перед подключением |
+| **Подключение** | Автозапуск последнего профиля, задержка автозапуска (0 сек по умолчанию), сброс кэша DNS перед подключением, запрет для WARP |
 | **Маршрутизация** | «Россия напрямую»: включить, обновить список, показать правила, выключить |
 | **Диагностика** | Проверка доступности (режим, интервал, список узлов), статистика WARP, подбор профиля |
 | **Система** | Язык интерфейса, ключ WARP+, автообновление, сброс настроек, удаление программы |
@@ -99,7 +124,7 @@
 
 - Файлы программы лежат в `%LOCALAPPDATA%\WarpBypass` (настройки, Zapret, списки правил). «Настройки → Система → Удалить» убирает их.
 - Если Cloudflare WARP не установлен, программа загрузит его с сайта Cloudflare и установит.
-- Zapret загружается из репозитория [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube); драйвер WinDivert используется только на время работы `winws`.
+- Zapret загружается из репозитория [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) (ветка `main`, версия 2.x с `winws2.exe` и Lua-скриптами); драйвер WinDivert используется только на время работы `winws2`.
 - Службе `CloudflareWARP` выставляется ручной запуск, а автозапуск окна клиента WARP отключается: туннелем управляет WarpBypass.
 - При полном удалении можно заодно удалить клиент WARP (по умолчанию да) или оставить его, вернув его настройки.
 
@@ -111,6 +136,8 @@
 
 **Профиль не работает у моего провайдера.** Откройте «Настройки → Диагностика → Подбор профиля»: программа проверит все профили и предложит лучший. Также попробуйте включить сброс кэша DNS в «Настройки → Подключение».
 
+**WARP не подключается, хотя профиль рабочий.** Убедитесь, что в «Настройки → Подключение» включён «Запрет для WARP»: он закрывает именно те адреса Cloudflare, по которым клиент регистрируется и поднимает туннель, а обычные профили их не покрывают.
+
 **Как проверить, что ключ WARP+ действует?** После подключения в строке «Внешний IP-адрес» должна быть пометка `[WARP+]`. Ключи из публичных источников часто уже исчерпали лимит устройств, тогда останется `[WARP]`.
 
 **Почему после применения правил подключение занимает до минуты?** Служба WARP перезагружает больше тысячи правил маршрутизации. Это ожидаемо, на экране виден индикатор.
@@ -119,9 +146,9 @@
 
 **Не скачивается Cloudflare WARP (Cloudflare WARP does not download).** Провайдер может блокировать `downloads.cloudflareclient.com`. Программа попробует несколько адресов и `winget`, а при неудаче покажет причину ошибки. Скачайте установщик Cloudflare WARP (файл `.msi`) вручную с [1.1.1.1](https://1.1.1.1), через браузер или VPN, и положите его рядом с `WarpBypass.bat`, в `%LOCALAPPDATA%\WarpBypass` или в «Загрузки»: при следующем запуске программа найдёт и установит его сама. Можно также просто установить WARP с 1.1.1.1 и запустить программу снова.
 
-**Как обновиться?** Программа сама предложит обновление при запуске. Вручную: скачайте [последний релиз](https://github.com/BushHub/WarpBypass/releases/latest) и замените файл.
+**Как обновиться?** Программа сама предложит обновление при запуске. Вручную: скачайте [последний релиз](https://github.com/Anakonda124/WarpBypass/releases/latest) и замените файл.
 
-Не нашли ответ? Создайте [issue](https://github.com/BushHub/WarpBypass/issues/new/choose) или спросите в [Telegram](https://t.me/bushsquad) / [Discord](https://discord.gg/ebush).
+Не нашли ответ? Создайте [issue](https://github.com/Anakonda124/WarpBypass/issues/new/choose). Сообщество оригинального проекта — [Telegram](https://t.me/bushsquad) / [Discord](https://discord.gg/ebush); про этот форк лучше писать в issues.
 
 ---
 
@@ -131,7 +158,7 @@ Windows 10 или 11, права администратора, подключе�
 
 ## Технологии
 
-* **[zapret](https://github.com/Flowseal/zapret-discord-youtube):** низкоуровневая маскировка структуры сетевых пакетов.
+* **[zapret](https://github.com/Flowseal/zapret-discord-youtube) 2.x:** низкоуровневая маскировка структуры сетевых пакетов; движок `winws2` и стратегии на Lua (`--lua-desync`).
 * **Cloudflare WARP (`warp-cli`):** официальный консольный клиент для организации туннеля.
 
 ---
@@ -140,13 +167,5 @@ Windows 10 или 11, права администратора, подключе�
 
 Если проект оказался полезен, поставьте **Star** репозиторию (кнопка в правом верхнем углу страницы).
 
-<a href="https://www.star-history.com/?repos=bushhub%2Fwarpbypass&type=timeline&legend=bottom-right">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=bushhub/warpbypass&type=timeline&theme=dark&legend=top-left&sealed_token=yJpg5sLTQYSk-R0CxMm2hrXxTDW8fxCc_YJ2wROW4Boz_EJWtGd1Im7JJaUDu2WqZgK0e-w4HxL0PEhR-sOn_tQ82ZF31XcrmMxrg6O5t7fN5_YaSwLy8SmLcUJWUSbHbD02U0IaWBTtTSp8YFZagbX4xEWke5-9tykkZ_Z27XyX2bUyE8yUK4Gihc5v" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=bushhub/warpbypass&type=timeline&legend=top-left&sealed_token=yJpg5sLTQYSk-R0CxMm2hrXxTDW8fxCc_YJ2wROW4Boz_EJWtGd1Im7JJaUDu2WqZgK0e-w4HxL0PEhR-sOn_tQ82ZF31XcrmMxrg6O5t7fN5_YaSwLy8SmLcUJWUSbHbD02U0IaWBTtTSp8YFZagbX4xEWke5-9tykkZ_Z27XyX2bUyE8yUK4Gihc5v" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=bushhub/warpbypass&type=timeline&legend=top-left&sealed_token=yJpg5sLTQYSk-R0CxMm2hrXxTDW8fxCc_YJ2wROW4Boz_EJWtGd1Im7JJaUDu2WqZgK0e-w4HxL0PEhR-sOn_tQ82ZF31XcrmMxrg6O5t7fN5_YaSwLy8SmLcUJWUSbHbD02U0IaWBTtTSp8YFZagbX4xEWke5-9tykkZ_Z27XyX2bUyE8yUK4Gihc5v" />
- </picture>
-</a>
-
 ---
-*Created by BUSH*
+*Оригинал создан BUSH. Форк с поддержкой zapret 2.0 — Anakonda124.*

@@ -10,7 +10,7 @@ body:
       label: ⚠️ Чеклист
       description: "Перед созданием нового Issue, удостоверьтесь, что выполнили следующие пункты:"
       options:
-        - label: Я внимательно прочитал [README](https://github.com/BushHub/WarpBypass/blob/main/README.md)
+        - label: Я внимательно прочитал [README](https://github.com/Anakonda124/WarpBypass/blob/main/README.md)
         - label: Я использую последнюю версию `WarpBypass.bat` из официального репозитория
         - label: Я запускаю скрипт от имени Администратора
 
