@@ -16,9 +16,6 @@
   <a href="https://github.com/Anakonda124/WarpBypass/issues"><img src="https://img.shields.io/github/issues/Anakonda124/WarpBypass?style=for-the-badge&logo=github&color=orange" alt="Issues"></a>
   <a href="https://github.com/Anakonda124/WarpBypass/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Anakonda124/WarpBypass?style=for-the-badge&color=blueviolet" alt="License"></a>
   <img src="https://img.shields.io/badge/OS-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows" alt="Windows Support">
-  <a href="https://github.com/BushHub"><img src="https://img.shields.io/badge/upstream-BUSH-9c27b0?style=for-the-badge&logo=github" alt="Upstream BUSH"></a>
-  <a href="https://t.me/bushsquad"><img src="https://img.shields.io/badge/Telegram-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Community"></a>
-  <a href="https://discord.gg/ebush"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Server"></a>
 </p>
 
 **WarpBypass** — один файл для Windows, который автоматически настраивает и запускает Cloudflare WARP вместе с маскировкой сетевых пакетов (Zapret). Вы выбираете профиль и нажимаете Enter — программа сама загрузит компоненты, подключит туннель и покажет состояние соединения.
@@ -148,7 +145,7 @@
 
 **Как обновиться?** Программа сама предложит обновление при запуске. Вручную: скачайте [последний релиз](https://github.com/Anakonda124/WarpBypass/releases/latest) и замените файл.
 
-Не нашли ответ? Создайте [issue](https://github.com/Anakonda124/WarpBypass/issues/new/choose). Сообщество оригинального проекта — [Telegram](https://t.me/bushsquad) / [Discord](https://discord.gg/ebush); про этот форк лучше писать в issues.
+Не нашли ответ? Создайте [issue](https://github.com/Anakonda124/WarpBypass/issues/new/choose).
 
 ---
 

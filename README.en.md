@@ -16,9 +16,6 @@
   <a href="https://github.com/Anakonda124/WarpBypass/issues"><img src="https://img.shields.io/github/issues/Anakonda124/WarpBypass?style=for-the-badge&logo=github&color=orange" alt="Issues"></a>
   <a href="https://github.com/Anakonda124/WarpBypass/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Anakonda124/WarpBypass?style=for-the-badge&color=blueviolet" alt="License"></a>
   <img src="https://img.shields.io/badge/OS-Windows%2010%20%7C%2011-0078D6?style=for-the-badge&logo=windows" alt="Windows Support">
-  <a href="https://github.com/BushHub"><img src="https://img.shields.io/badge/upstream-BUSH-9c27b0?style=for-the-badge&logo=github" alt="Upstream BUSH"></a>
-  <a href="https://t.me/bushsquad"><img src="https://img.shields.io/badge/Telegram-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Community"></a>
-  <a href="https://discord.gg/ebush"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord Server"></a>
 </p>
 
 **WarpBypass** is a single Windows file that automatically sets up and runs Cloudflare WARP together with packet masking (Zapret). Pick a profile and press Enter: the program downloads the components, connects the tunnel and shows the connection state.
@@ -148,7 +145,7 @@ In the main menu enter a profile number, `S` opens the settings, `Q` closes the 
 
 **How do I update?** The program offers an update at startup. Manually: download the [latest release](https://github.com/Anakonda124/WarpBypass/releases/latest) and replace the file.
 
-Did not find an answer? Open an [issue](https://github.com/Anakonda124/WarpBypass/issues/new/choose). The original project community lives in [Telegram](https://t.me/bushsquad) / [Discord](https://discord.gg/ebush); for this fork please use the issues.
+Did not find an answer? Open an [issue](https://github.com/Anakonda124/WarpBypass/issues/new/choose).
 
 ---
 

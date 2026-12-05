@@ -1,11 +1,11 @@
 <# : RUN
 @echo off
-title WarpBypass v5.2.0 by BUSH
+title WarpBypass v5.2.1
 cd /d "%~dp0"
 set "WARP_BAT_PATH=%~f0"
 fltmc >nul 2>&1
 if %errorLevel% neq 0 (
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "$q=[string][char]39; $c='$env:WARP_BAT_PATH='+$q+$env:WARP_BAT_PATH.Replace($q,$q+$q)+$q+'; Invoke-Command -ScriptBlock ([ScriptBlock]::Create((Get-Content -LiteralPath $env:WARP_BAT_PATH -Encoding UTF8 -Raw)))'; $e=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($c)); $a='title WarpBypass by BUSH && powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand '+$e; Start-Process cmd.exe -Verb RunAs -ArgumentList '/c',$a"
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$q=[string][char]39; $c='$env:WARP_BAT_PATH='+$q+$env:WARP_BAT_PATH.Replace($q,$q+$q)+$q+'; Invoke-Command -ScriptBlock ([ScriptBlock]::Create((Get-Content -LiteralPath $env:WARP_BAT_PATH -Encoding UTF8 -Raw)))'; $e=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($c)); $a='title WarpBypass && powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand '+$e; Start-Process cmd.exe -Verb RunAs -ArgumentList '/c',$a"
     exit /b
 )
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Command -ScriptBlock ([ScriptBlock]::Create((Get-Content -LiteralPath $env:WARP_BAT_PATH -Encoding UTF8 -Raw)))"
@@ -17,10 +17,12 @@ $WarningPreference = 'SilentlyContinue'
 
 # =========================================================
 # WarpBypass
-# Author: BUSH
+# Fork by Anakonda124 - zapret 2.0 (winws2 + Lua)
+# SPDX-License-Identifier: MIT
+# Based on WarpBypass by BUSH - https://github.com/BushHub/WarpBypass
 # =========================================================
 
-$AppVersion = "5.2.0"
+$AppVersion = "5.2.1"
 
 # The file was started by the user: drop the "downloaded from the Internet" mark so Windows stops warning on every launch
 try { Unblock-File -LiteralPath $env:WARP_BAT_PATH -ErrorAction SilentlyContinue } catch {}
@@ -53,7 +55,7 @@ try {
     # Set clean window title bypassing conhost Administrator prefixing
     $Hwnd = [Win32.Win32Console]::GetConsoleWindow()
     if ($Hwnd -ne [IntPtr]::Zero) {
-        [Win32.Win32Console]::SetWindowText($Hwnd, "WarpBypass v$AppVersion by BUSH") | Out-Null
+        [Win32.Win32Console]::SetWindowText($Hwnd, "WarpBypass v$AppVersion") | Out-Null
     }
 } catch {}
 
@@ -3231,7 +3233,7 @@ while ($true) {
     
     Clear-Host
     Write-Header
-    Write-Center ("WarpBypass v" + $AppVersion + "  |  by BUSH") "DarkCyan"
+    Write-Center ("WarpBypass v" + $AppVersion) "DarkCyan"
     Write-Center (T 'main.title')
     Write-Host (" " + (T 'main.sub')) -ForegroundColor Gray
     Write-Rule

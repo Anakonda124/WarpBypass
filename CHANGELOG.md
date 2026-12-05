@@ -5,6 +5,21 @@ All notable changes to this fork of [WarpBypass](https://github.com/BushHub/Warp
 The fork continues the upstream version numbering. Everything up to **5.1.1** is the work of
 [BUSH](https://github.com/BushHub); entries below are changes made in this fork.
 
+## [5.2.1] — 2026-12-05
+
+### Changed
+
+- Branding belongs to the fork: the window title, the console title and the main menu no longer carry
+  the original author's signature.
+- Removed the original author's Telegram/Discord links and the author badge from both READMEs. The MIT
+  licence does not require them, and they pointed at support channels that cannot help with this fork.
+- `.github/workflows/comment.yml`: the automatic reply now mentions `winws2.exe` instead of `winws.exe`.
+
+### Notes
+
+- The attribution MIT does require is kept: `LICENSE` retains the original copyright and adds the
+  fork's, and the script carries a short SPDX / "Based on ..." comment header.
+
 ## [5.2.0] — 2026-12-05
 
 ### Added
