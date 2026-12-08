@@ -5,6 +5,26 @@ All notable changes to this fork of [WarpBypass](https://github.com/BushHub/Warp
 The fork continues the upstream version numbering. Everything up to **5.1.1** is the work of
 [BUSH](https://github.com/BushHub); entries below are changes made in this fork.
 
+## [5.2.3] — 2026-12-08
+
+### Fixed
+
+- Closing the console window with the X button while the tunnel was still coming up left
+  WARP connected: the watchdog was created only after a successful connect, and the normal
+  `finally` block never runs on a window close. The watchdog now starts before connecting,
+  so any close — including mid-connect — disconnects the tunnel within about a second.
+
+### Changed
+
+- The strategy menu is sorted by family and number instead of by raw file name:
+  `general`, `general (ALT)` … `(ALT14)`, `general (EXP)`, `general (FAKE TLS AUTO ALT)` …
+  `(ALT4)`, `general (FAKE TLS AUTO)`, `general (SIMPLE FAKE ALT)` … `(ALT2)`,
+  `general (SIMPLE FAKE)`. Before, `general (ALT10)` sat between `(ALT)` and `(ALT2)`, and
+  the bare `general.bat` was last because a space sorts before a dot.
+- `KeepBypass` ("Keep bypass after connecting") is now **off** by default: the engine stops
+  once the tunnel is up, like in 5.1.x. Turn it on in "Settings → Connection" when a drop
+  hours later has to reconnect with the masking already in place.
+
 ## [5.2.2] — 2026-12-05
 
 ### Fixed

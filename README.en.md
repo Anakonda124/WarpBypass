@@ -36,7 +36,7 @@ The fork exists for one reason: WarpBypass 5.1.1 launched `winws.exe` from zapre
 | Templates | — | `--template`/`--import` passed through untouched |
 | Zapret for WARP | not covered | `WARP API`, `WARP UDP`, `WARP TCP` profiles; ports 443/500/1701/2408/4443/4500/8095/8443 in the WinDivert filter, endpoint read from `conf.json` |
 | Setting | — | "Settings → Connection → Zapret for WARP" (on by default) |
-| Keep bypass after connecting | engine stopped right after the tunnel came up | "Settings → Connection → Keep bypass after connecting" (on by default): the bypass stays alive, so a reconnect hours later already has the masking in place |
+| Keep bypass after connecting | engine stopped right after the tunnel came up | "Settings → Connection → Keep bypass after connecting" (off by default): turn it on when a drop hours later has to reconnect with the masking in place |
 | Self-update | from `BushHub/WarpBypass` | from this repository (otherwise the fork would replace itself with upstream) |
 
 The "Russia direct" lists (`ru_bypass_*.txt`) still come from the original repository: they are data, and that way they stay fresh without a fork sync.

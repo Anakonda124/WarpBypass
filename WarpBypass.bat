@@ -1,6 +1,6 @@
 <# : RUN
 @echo off
-title WarpBypass v5.2.2
+title WarpBypass v5.2.3
 cd /d "%~dp0"
 set "WARP_BAT_PATH=%~f0"
 fltmc >nul 2>&1
@@ -22,7 +22,7 @@ $WarningPreference = 'SilentlyContinue'
 # Based on WarpBypass by BUSH - https://github.com/BushHub/WarpBypass
 # =========================================================
 
-$AppVersion = "5.2.2"
+$AppVersion = "5.2.3"
 
 # The file was started by the user: drop the "downloaded from the Internet" mark so Windows stops warning on every launch
 try { Unblock-File -LiteralPath $env:WARP_BAT_PATH -ErrorAction SilentlyContinue } catch {}
@@ -1006,12 +1006,43 @@ function Get-WinwsExePath {
     return $null
 }
 
+# ---------------------------------------------------------
+# Strategy list order
+#
+# Get-ChildItem sorts by the raw file name, so "general (ALT10)" ends up between
+# "general (ALT)" and "general (ALT2)", and the bare "general.bat" lands last
+# because the space in "general (ALT).bat" sorts before the dot in "general.bat".
+# The menu has to read like the repository: the base profile first, then every
+# family with its numbers in order.
+# ---------------------------------------------------------
+function Get-ZapretStrategyRank ($FileName) {
+    $Name = [IO.Path]::GetFileNameWithoutExtension($FileName)
+    if ($Name -eq "general") { return "01|0001|$Name" }
+    if ($Name -match '^general \(ALT\)$') { return "02|0001|$Name" }
+    if ($Name -match '^general \(ALT(\d+)\)$') { return ("02|{0:0000}|{1}" -f [int]$Matches[1], $Name) }
+    if ($Name -eq "general (EXP)") { return "03|0001|$Name" }
+    if ($Name -match '^general \(FAKE TLS AUTO ALT\)$') { return "04|0001|$Name" }
+    if ($Name -match '^general \(FAKE TLS AUTO ALT(\d+)\)$') { return ("04|{0:0000}|{1}" -f [int]$Matches[1], $Name) }
+    if ($Name -eq "general (FAKE TLS AUTO)") { return "05|0001|$Name" }
+    if ($Name -match '^general \(SIMPLE FAKE ALT\)$') { return "06|0001|$Name" }
+    if ($Name -match '^general \(SIMPLE FAKE ALT(\d+)\)$') { return ("06|{0:0000}|{1}" -f [int]$Matches[1], $Name) }
+    if ($Name -eq "general (SIMPLE FAKE)") { return "07|0001|$Name" }
+    # unknown names stay at the end, alphabetically
+    return "99|0001|$Name"
+}
+
+function Get-ZapretStrategyFiles ($Dir) {
+    $Files = @(Get-ChildItem -Path $Dir -Filter "*.bat" -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch "(?i)^service(_install|_remove)?\.bat$" })
+    return @($Files | Sort-Object -Property @{ Expression = { Get-ZapretStrategyRank $_.Name } })
+}
+
 $ConfigPath = "$StorageDir\config.json"
 $PingListPath = "$StorageDir\ping_list.txt"
 
 Clear-Host
 
-$DefaultConfig = @{ AutoPreset = $false; LastPreset = ""; AutoPresetTimeout = 0; Language = ""; PendingRuRouting = $false; AutoPing = 1; DnsFix = $false; IgnoredVersion = "0.0"; AutoUpdate = $true; PingInterval = 30; WarpLicense = ""; WarpAssist = $true; KeepBypass = $true }
+$DefaultConfig = @{ AutoPreset = $false; LastPreset = ""; AutoPresetTimeout = 0; Language = ""; PendingRuRouting = $false; AutoPing = 1; DnsFix = $false; IgnoredVersion = "0.0"; AutoUpdate = $true; PingInterval = 30; WarpLicense = ""; WarpAssist = $true; KeepBypass = $false }
 
 $FirstRun = -not (Test-Path $ConfigPath)
 if (-not $FirstRun) {
@@ -1967,7 +1998,7 @@ function Start-Benchmark {
     $WasConnected = ((Get-WarpStatus) -eq "Connected")
     
     # Exclude service.bat, service_install.bat, and service_remove.bat
-    $BatFiles = Get-ChildItem -Path $ZapretDirFullName -Filter "*.bat" | Where-Object { $_.Name -notmatch "(?i)service(_install|_remove)?\.bat$" }
+    $BatFiles = @(Get-ZapretStrategyFiles $ZapretDirFullName)
     if ($BatFiles.Count -eq 0) {
         Write-Fail (T 'bench.nofiles')
         Wait-Enter; return
@@ -3046,6 +3077,12 @@ function Launch-Tunnel ($BatFile) {
     $TimeRemaining = $Config.PingInterval
     
     try {
+        # Start the watchdog before connecting. If the console window is closed with the
+        # X button while the tunnel is still coming up, the finally block below never runs
+        # and this separate process is the only thing left that can disconnect WARP.
+        $MyPID = $PID
+        $Watchdog = Start-Process powershell -PassThru -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-Command', "while (Get-Process -Id $MyPID -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Stop-Process -Name winws2,winws -Force -ErrorAction SilentlyContinue; & '$WarpCli' --accept-tos disconnect") -WindowStyle Hidden
+        
         Clear-Host
         Write-Header
         
@@ -3071,9 +3108,6 @@ function Launch-Tunnel ($BatFile) {
             Write-Step (T 'sess.measuring.wait')
             Measure-Latency
         }
-        
-        $MyPID = $PID
-        $Watchdog = Start-Process powershell -PassThru -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-Command', "while (Get-Process -Id $MyPID -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Stop-Process -Name winws2,winws -Force -ErrorAction SilentlyContinue; & '$WarpCli' --accept-tos disconnect") -WindowStyle Hidden
         
         # Initial draw of the menu
         Clear-Host
@@ -3277,7 +3311,7 @@ if ($Config.AutoPreset -and $Config.LastPreset -and (Test-Path $Config.LastPrese
 
 while ($true) {
     $ZapretDirFullName = if (Test-Path $ZapretDir) { (Get-Item $ZapretDir).FullName } else { "" }
-    $BatFiles = if ($ZapretDirFullName) { @(Get-ChildItem -Path $ZapretDirFullName -Filter "*.bat" | Where-Object { $_.Name -notmatch "(?i)^service(_install|_remove)?\.bat$" }) } else { @() }
+    $BatFiles = if ($ZapretDirFullName) { @(Get-ZapretStrategyFiles $ZapretDirFullName) } else { @() }
     
     Clear-Host
     Write-Header
