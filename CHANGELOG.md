@@ -5,6 +5,22 @@ All notable changes to this fork of [WarpBypass](https://github.com/BushHub/Warp
 The fork continues the upstream version numbering. Everything up to **5.1.1** is the work of
 [BUSH](https://github.com/BushHub); entries below are changes made in this fork.
 
+## [5.2.6] — 2026-12-09
+
+### Fixed
+
+- **winws2 refused to start: "windivert: error opening filter: The parameter is
+  incorrect."** Since 5.2.2 every port advertised in `conf.json` was merged into
+  `--wf-tcp-out` / `--wf-udp-out`. Cloudflare started advertising 50 endpoints (one IP
+  on 50 different ports: 854, 859, 864 … 8742), the filter grew to ~60 ports per
+  direction, and WinDivert rejected it — which stops the engine before any strategy
+  runs. Only the fixed port list (443, 500, 1701, 2408, 4443, 4500, 8095, 8443) goes
+  into the filter now; the advertised ports are logged but never merged.
+- Added a hard cap of 40 ports per filter direction, so a strategy with an unusually
+  long port list can no longer make the engine unstartable.
+- The endpoint **IPs** are still taken from `conf.json`: that is the part that matters
+  for the ipset, and it stays small (50 endpoints collapse to a single `/32`).
+
 ## [5.2.5] — 2026-12-09
 
 ### Added

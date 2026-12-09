@@ -1,6 +1,6 @@
 <# : RUN
 @echo off
-title WarpBypass v5.2.5
+title WarpBypass v5.2.6
 cd /d "%~dp0"
 set "WARP_BAT_PATH=%~f0"
 fltmc >nul 2>&1
@@ -22,7 +22,7 @@ $WarningPreference = 'SilentlyContinue'
 # Based on WarpBypass by BUSH - https://github.com/BushHub/WarpBypass
 # =========================================================
 
-$AppVersion = "5.2.5"
+$AppVersion = "5.2.6"
 
 # The file was started by the user: drop the "downloaded from the Internet" mark so Windows stops warning on every launch
 try { Unblock-File -LiteralPath $env:WARP_BAT_PATH -ErrorAction SilentlyContinue } catch {}
@@ -1583,7 +1583,6 @@ function Initialize-WarpAssist {
     } catch {}
     $script:WarpAssistPorts = @($EndpointPorts | Sort-Object -Unique)
     $Ips = @(@($Ips) + @($EndpointIps) | Where-Object { $_ } | Sort-Object -Unique)
-
     try {
         $Old = if (Test-Path $WarpDomainList) { @(Get-Content $WarpDomainList -ErrorAction SilentlyContinue) } else { @() }
         if (($Old -join "|") -ne ($Domains -join "|")) { Set-Content -LiteralPath $WarpDomainList -Value $Domains -Encoding ASCII }
@@ -1596,8 +1595,11 @@ function Add-WarpAssist ($ArgsStr) {
     if (-not $Config -or -not $Config.WarpAssist) { return $ArgsStr }
     Initialize-WarpAssist
 
-    # Union of the fallback port list and the ports the client actually uses
-    $AllPorts = @((@($WarpTunnelPorts) + @($script:WarpAssistPorts)) | Where-Object { $_ } | Sort-Object -Unique)
+    # Only the fixed port list goes into the WinDivert filter. conf.json can advertise
+    # dozens of candidate ports (50 on one machine: the same IP on 854, 859, 864, ...),
+    # and a filter that long is rejected by WinDivert with "The parameter is incorrect",
+    # after which winws2 refuses to start at all. The advertised ports are logged only.
+    $AllPorts = @($WarpTunnelPorts | Where-Object { $_ } | Sort-Object -Unique)
     $Ports = $AllPorts -join ','
 
     # Masking must never touch port 443. A MASQUE tunnel lives exactly there
@@ -1615,6 +1617,11 @@ function Add-WarpAssist ($ArgsStr) {
             $Current = $Matches[1]
             $List = @($Current -split ',' | Where-Object { $_ -ne "" })
             foreach ($Port in $AllPorts) { if ($List -notcontains $Port) { $List += $Port } }
+            # last line of defence: an over-long filter makes WinDivert refuse to open
+            if ($List.Count -gt 40) {
+                Write-Log WARN ("{0} had {1} ports, trimming to 40 to keep the WinDivert filter valid" -f $Opt, $List.Count)
+                $List = @($List | Select-Object -First 40)
+            }
             $ArgsStr = $ArgsStr.Replace("$Opt=$Current", "$Opt=$($List -join ',')")
         } else {
             $ArgsStr = "$Opt=$Ports " + $ArgsStr
@@ -1643,7 +1650,7 @@ function Add-WarpAssist ($ArgsStr) {
                     ' --payload=all --out-range=-n8' +
                     ' --lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=6:payload=all'
     }
-    Write-Log INFO ("warp assist: endpoints={0} masked_ports={1} wf_ports={2}" -f $script:WarpAssistPorts.Count, $MaskList, $Ports)
+    Write-Log INFO ("warp assist: client_advertised_ports={0} masked_ports='{1}' wf_ports='{2}'" -f $script:WarpAssistPorts.Count, $MaskList, $Ports)
     return $ArgsStr
 }
 
