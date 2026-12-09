@@ -5,6 +5,26 @@ All notable changes to this fork of [WarpBypass](https://github.com/BushHub/Warp
 The fork continues the upstream version numbering. Everything up to **5.1.1** is the work of
 [BUSH](https://github.com/BushHub); entries below are changes made in this fork.
 
+## [5.2.4] — 2026-12-09
+
+### Fixed
+
+- **Masking no longer touches port 443.** A MASQUE tunnel runs on exactly that port
+  (HTTP/3 over UDP 443, HTTP/2 over TCP 443), and injecting fake segments into the
+  tunnel's own TLS/QUIC stream can leave WARP reporting "Connected" while every site
+  carried by it stops loading. Port 443 is now handled only by the normal strategies,
+  which match their own hostlists and ipsets.
+- Tunnel strategies are less aggressive: `repeats` 12 → 8 for UDP, 8 → 6 for TCP.
+
+### Added
+
+- **File log** in `%LOCALAPPDATA%\WarpBypass\logs\` (kept for 7 days):
+  `warpbypass-YYYYMMDD.log` with the app start and settings, every winws2 start/stop,
+  the exact command line (`winws2-cmd-<time>.txt`), winws2's own
+  `winws2-stdout.log` / `winws2-stderr.log`, the WARP connect result and whether the
+  engine was kept running.
+- "Settings → System → Open the log folder".
+
 ## [5.2.3] — 2026-12-08
 
 ### Fixed

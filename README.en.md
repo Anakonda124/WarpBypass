@@ -123,6 +123,7 @@ In the main menu enter a profile number, `S` opens the settings, `Q` closes the 
 - Program files live in `%LOCALAPPDATA%\WarpBypass` (settings, Zapret, rule lists). "Settings → System → Uninstall" removes them.
 - If Cloudflare WARP is not installed, the program downloads it from Cloudflare and installs it.
 - Zapret is downloaded from the [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) repository (`main`, 2.x with `winws2.exe` and Lua scripts); the WinDivert driver is used only while `winws2` is running.
+- Logs go to `%LOCALAPPDATA%\WarpBypass\logs\` and are kept for a week: what was started, with which command line, what `winws2` answered and how the connection ended. Open with "Settings → System → Open the log folder".
 - The `CloudflareWARP` service is set to manual start and the autostart of the WARP client window is disabled: the tunnel is controlled by WarpBypass.
 - On a full uninstall you can remove the WARP client as well (yes by default) or keep it and restore its settings.
 

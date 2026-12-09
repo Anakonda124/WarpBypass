@@ -1,6 +1,6 @@
 <# : RUN
 @echo off
-title WarpBypass v5.2.3
+title WarpBypass v5.2.4
 cd /d "%~dp0"
 set "WARP_BAT_PATH=%~f0"
 fltmc >nul 2>&1
@@ -22,7 +22,7 @@ $WarningPreference = 'SilentlyContinue'
 # Based on WarpBypass by BUSH - https://github.com/BushHub/WarpBypass
 # =========================================================
 
-$AppVersion = "5.2.3"
+$AppVersion = "5.2.4"
 
 # The file was started by the user: drop the "downloaded from the Internet" mark so Windows stops warning on every launch
 try { Unblock-File -LiteralPath $env:WARP_BAT_PATH -ErrorAction SilentlyContinue } catch {}
@@ -115,6 +115,7 @@ function Stop-Winws {
     for ($i = 0; $i -lt 10; $i++) {
         $Procs = @(Get-Process -Name $WinwsProcessNames -ErrorAction SilentlyContinue)
         if ($Procs.Count -eq 0) { return }
+        Write-Log INFO ("stop winws: {0} process(es)" -f $Procs.Count)
         $Procs | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 200
     }
@@ -315,6 +316,7 @@ sys.i1=Язык / Language
 sys.i2=Ключ WARP+
 sys.i3=Автообновление: вкл / выкл
 sys.i4=Сбросить настройки
+sys.logs=Открыть папку логов
 sys.i5=Удалить WarpBypass
 sys.reset.ask=Сбросить настройки программы? (язык и ключ WARP+ сохранятся)
 sys.reset.done=Настройки сброшены.
@@ -610,6 +612,7 @@ sys.i1=Language / Язык
 sys.i2=WARP+ key
 sys.i3=Automatic updates: on / off
 sys.i4=Reset settings
+sys.logs=Open the log folder
 sys.i5=Uninstall WarpBypass
 sys.reset.ask=Reset program settings? (language and WARP+ key are kept)
 sys.reset.done=Settings reset.
@@ -998,6 +1001,38 @@ $global:ZapretEnvMap = $null
 $WarpTunnelPorts = @("443", "500", "1701", "2408", "4443", "4500", "8095", "8443")
 $script:WarpAssistPorts = @()
 
+# ---------------------------------------------------------
+# Logging
+#
+# Anything that touches the network has to be explainable afterwards: the exact
+# winws2 command line, winws2's own stdout/stderr, and every WARP step. Without
+# that, "site X stopped opening" cannot be told apart from a DPI, tunnel or
+# strategy problem.
+# %LOCALAPPDATA%\WarpBypass\logs\warpbypass-YYYYMMDD.log, kept for a week.
+# ---------------------------------------------------------
+$LogDir = "$StorageDir\logs"
+$global:LogPath = $null
+
+function Write-Log ([string]$Level, [string]$Message) {
+    if (-not $global:LogPath) { return }
+    try {
+        $Line = "{0} [{1,-5}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), $Level, $Message
+        Add-Content -LiteralPath $global:LogPath -Value $Line -Encoding UTF8 -ErrorAction SilentlyContinue
+    } catch {}
+}
+
+function Initialize-Log {
+    try {
+        if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force -ErrorAction Stop | Out-Null }
+        Get-ChildItem -Path $LogDir -Filter "warpbypass-*.log" -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-7) } |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+        $global:LogPath = Join-Path $LogDir ("warpbypass-{0}.log" -f (Get-Date -Format 'yyyyMMdd'))
+        Write-Log INFO ("=== WarpBypass v{0} start, pid {1}, OS {2} ===" -f $AppVersion, $PID, [Environment]::OSVersion.VersionString)
+        Write-Log INFO ("storage={0}" -f $StorageDir)
+    } catch { $global:LogPath = $null }
+}
+
 function Get-WinwsExePath {
     foreach ($Name in @("winws2.exe", "winws.exe")) {
         $Path = Join-Path $ZapretBinDir $Name
@@ -1066,6 +1101,10 @@ if (-not $FirstRun) {
 
 if ($Config.Language -ne "ru" -and $Config.Language -ne "en") { $Config.Language = Get-DefaultLanguage }
 Initialize-Language $Config.Language
+Initialize-Log
+Write-Log INFO ("config: preset='{0}' warpAssist={1} keepBypass={2} dnsFix={3}" -f `
+    $(if ($Config.LastPreset) { [IO.Path]::GetFileNameWithoutExtension($Config.LastPreset) } else { "-" }), `
+    $Config.WarpAssist, $Config.KeepBypass, $Config.DnsFix)
 
 if (-not (Test-Path $PingListPath)) {
     "discord.com`nyoutube.com`ngoogle.com" | Set-Content $PingListPath -Encoding UTF8
@@ -1555,6 +1594,14 @@ function Add-WarpAssist ($ArgsStr) {
     $AllPorts = @((@($WarpTunnelPorts) + @($script:WarpAssistPorts)) | Where-Object { $_ } | Sort-Object -Unique)
     $Ports = $AllPorts -join ','
 
+    # Masking must never touch port 443. A MASQUE tunnel lives exactly there
+    # (HTTP/3 over UDP 443, HTTP/2 over TCP 443), and injecting fake segments into
+    # the tunnel's own TLS/QUIC stream breaks every site carried by that tunnel
+    # while WARP still reports "Connected". Port 443 stays covered by the normal
+    # strategies, which only match their own hostlists and ipsets.
+    $MaskPorts = @($AllPorts | Where-Object { $_ -ne "443" })
+    $MaskList = $MaskPorts -join ','
+
     # 1. WinDivert has to receive the WARP ports, otherwise no strategy sees them
     foreach ($Opt in @("--wf-tcp-out", "--wf-udp-out")) {
         $Pattern = [regex]::Escape($Opt) + '=([^ ]*)'
@@ -1581,16 +1628,16 @@ function Add-WarpAssist ($ArgsStr) {
                 ' --lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=8' +
                 ' --lua-desync=multisplit:pos=1:seqovl=661:seqovl_pattern=tls_sferum'
 
-    # The tunnel itself. Covers MASQUE (UDP 443 / QUIC) and WireGuard (UDP 2408),
-    # restricted to the WARP endpoints so ordinary QUIC is left alone.
-    $ArgsStr += ' --new --name="WARP UDP" --filter-udp=' + $Ports + ' --ipset=' + $Ips + $ImportI +
-                ' --payload=all --out-range=-n8' +
-                ' --lua-desync=fake:blob=ACTIVE_GAME:repeats=12:payload=all'
-
-    # TCP fallback of the tunnel (MASQUE over HTTP/2 when QUIC is blocked)
-    $ArgsStr += ' --new --name="WARP TCP" --filter-tcp=' + $Ports + ' --ipset=' + $Ips + $ImportI +
-                ' --payload=all --out-range=-n8' +
-                ' --lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=8:payload=all'
+    # The tunnel: WireGuard and the alternate endpoint ports only (see $MaskPorts)
+    if ($MaskList) {
+        $ArgsStr += ' --new --name="WARP UDP" --filter-udp=' + $MaskList + ' --ipset=' + $Ips + $ImportI +
+                    ' --payload=all --out-range=-n8' +
+                    ' --lua-desync=fake:blob=ACTIVE_GAME:repeats=8:payload=all'
+        $ArgsStr += ' --new --name="WARP TCP" --filter-tcp=' + $MaskList + ' --ipset=' + $Ips + $ImportI +
+                    ' --payload=all --out-range=-n8' +
+                    ' --lua-desync=fake:blob=stun:tcp_ts=-600000:repeats=6:payload=all'
+    }
+    Write-Log INFO ("warp assist: endpoints={0} masked_ports={1} wf_ports={2}" -f $script:WarpAssistPorts.Count, $MaskList, $Ports)
     return $ArgsStr
 }
 
@@ -2304,7 +2351,8 @@ function Show-SystemSettings {
         Write-Item "2" (T 'sys.i2') "White"
         Write-Item "3" (T 'sys.i3') "White"
         Write-Item "4" (T 'sys.i4') "Yellow"
-        Write-Item "5" (T 'sys.i5') "Red"
+        Write-Item "5" (T 'sys.logs') "White"
+        Write-Item "6" (T 'sys.i5') "Red"
         Write-Item "0" (T 'back') "Gray"
         Write-Rule
         
@@ -2366,6 +2414,12 @@ function Show-SystemSettings {
                 }
             }
             "5" {
+                try {
+                    if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
+                    Start-Process explorer.exe $LogDir
+                } catch {}
+            }
+            "6" {
                 if (Read-Confirm (T 'sys.uninstall.ask')) { Uninstall-WarpBypass }
             }
             "0" { return }
@@ -2563,10 +2617,25 @@ function Start-Winws ($BatFile) {
     Show-Busy $Label 0 0
     $ArgsStr = Get-ZapretArgs $BatFile
     $WinwsPath = Get-WinwsExePath
+    $OutFile = Join-Path $LogDir "winws2-stdout.log"
+    $ErrFile = Join-Path $LogDir "winws2-stderr.log"
+    $Job = $null
     if ($null -ne $ArgsStr -and $WinwsPath) {
-        $Job = Start-Process -FilePath $WinwsPath -ArgumentList $ArgsStr -WorkingDirectory $ZapretBinDir -WindowStyle Hidden -PassThru
+        Write-Log INFO ("start winws2 preset='{0}' exe={1}" -f [IO.Path]::GetFileNameWithoutExtension($BatFile), $WinwsPath)
+        try {
+            $CmdFile = Join-Path $LogDir ("winws2-cmd-{0}.txt" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+            Set-Content -LiteralPath $CmdFile -Value $ArgsStr -Encoding UTF8 -ErrorAction SilentlyContinue
+            Write-Log INFO ("  command line saved: {0} ({1} chars)" -f $CmdFile, $ArgsStr.Length)
+        } catch {}
+        try {
+            # stdout/stderr are where winws2 explains a bad strategy (missing blob, bad lua arg)
+            $Job = Start-Process -FilePath $WinwsPath -ArgumentList $ArgsStr -WorkingDirectory $ZapretBinDir -WindowStyle Hidden -PassThru -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+        } catch {
+            Write-Log ERROR ("winws2 failed to start: {0}" -f $_.Exception.Message)
+        }
     } else {
-        $Job = Start-Process -FilePath $BatFile -WorkingDirectory (Split-Path $BatFile) -WindowStyle Hidden -PassThru
+        Write-Log WARN ("strategy was not parsed (exe='{0}'), launching the .bat instead" -f $WinwsPath)
+        try { $Job = Start-Process -FilePath $BatFile -WorkingDirectory (Split-Path $BatFile) -WindowStyle Hidden -PassThru } catch { Write-Log ERROR ("bat launch failed: " + $_.Exception.Message) }
     }
     Add-WinwsToJob $Job
     # started = the process exists and stays alive for at least a second
@@ -2583,7 +2652,16 @@ function Start-Winws ($BatFile) {
     }
     $Started = [bool](Get-Process -Name $WinwsProcessNames -ErrorAction SilentlyContinue)
     Complete-Busy $Label $Started $Sw.Elapsed.TotalSeconds
-    if (-not $Started) { Write-Fail (T 'winws.fail') }
+    if ($Started) {
+        Write-Log INFO "winws2 is running"
+    } else {
+        Write-Log ERROR (T 'winws.fail')
+        try {
+            foreach ($Line in @(Get-Content -LiteralPath $ErrFile -Tail 15 -ErrorAction SilentlyContinue)) { Write-Log ERROR ("  winws2: " + $Line) }
+            foreach ($Line in @(Get-Content -LiteralPath $OutFile -Tail 15 -ErrorAction SilentlyContinue)) { Write-Log ERROR ("  winws2 out: " + $Line) }
+        } catch {}
+        Write-Fail (T 'winws.fail')
+    }
 }
 
 function Wait-WarpConnected ($Seconds = 30) {
@@ -2848,6 +2926,7 @@ function Connect-WarpTunnel ($BatFile) {
     }
     
     Start-Winws $BatFile
+    Write-Log INFO "connect: zapret started, bringing the WARP service up"
     
     if (-not (Find-WarpCli)) {
         $Installed = @(Install-WarpClient)[-1]
@@ -2909,11 +2988,13 @@ function Connect-WarpTunnel ($BatFile) {
     & $WarpCli --accept-tos connect | Out-Null
     
     $Connected = Wait-WarpConnected 30
+    Write-Log $(if ($Connected) { "INFO" } else { "WARN" }) ("connect: warp connected={0}" -f $Connected)
     
     # The bypass is only needed to get the tunnel up, unless the user asked to keep
     # it alive: a drop hours later then reconnects with the masking already in place.
     if ($Connected) {
         if (-not $Config.KeepBypass) { try { Stop-Winws } catch {} }
+        Write-Log INFO ("connect: keepBypass={0}" -f $Config.KeepBypass)
         $global:WinwsPendingStop = $false
     } else {
         $global:WinwsPendingStop = $true
