@@ -5,6 +5,23 @@ All notable changes to this fork of [WarpBypass](https://github.com/BushHub/Warp
 The fork continues the upstream version numbering. Everything up to **5.1.1** is the work of
 [BUSH](https://github.com/BushHub); entries below are changes made in this fork.
 
+## [5.2.5] — 2026-12-09
+
+### Added
+
+- **WARP protocol switch** — "Settings → Connection → WARP protocol": auto (client
+  default), MASQUE or WireGuard. The client negotiates MASQUE (HTTP/3 or HTTP/2 over
+  443) by default, and on some ISPs that handshake is passed badly: the tunnel reports
+  "Connected" while TLS handshakes through it time out, so every site carried by the
+  tunnel stops loading while direct traffic keeps working. WireGuard over UDP 2408 is
+  the legacy path, and that is exactly what the masking profiles cover.
+
+### Notes
+
+- This is the setting to try first when one specific site stops opening through WARP
+  while everything else works. The 5.2.4 change (never mask port 443) removes a real
+  risk but is not by itself a cure for that symptom.
+
 ## [5.2.4] — 2026-12-09
 
 ### Fixed

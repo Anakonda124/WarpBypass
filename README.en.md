@@ -111,7 +111,7 @@ In the main menu enter a profile number, `S` opens the settings, `Q` closes the 
 
 | Section | Contents |
 |---|---|
-| **Connection** | Autostart of the last profile, autostart delay (0 sec by default), DNS cache flush before connecting, Zapret for WARP, keep bypass after connecting |
+| **Connection** | Autostart of the last profile, autostart delay (0 sec by default), DNS cache flush before connecting, Zapret for WARP, keep bypass after connecting, WARP protocol |
 | **Routing** | "Russia direct": enable, update the list, show the rules, disable |
 | **Diagnostics** | Availability check (mode, interval, host list), WARP statistics, profile test |
 | **System** | Interface language, WARP+ key, automatic updates, settings reset, uninstall |

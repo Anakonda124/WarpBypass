@@ -1,6 +1,6 @@
 <# : RUN
 @echo off
-title WarpBypass v5.2.4
+title WarpBypass v5.2.5
 cd /d "%~dp0"
 set "WARP_BAT_PATH=%~f0"
 fltmc >nul 2>&1
@@ -22,7 +22,7 @@ $WarningPreference = 'SilentlyContinue'
 # Based on WarpBypass by BUSH - https://github.com/BushHub/WarpBypass
 # =========================================================
 
-$AppVersion = "5.2.4"
+$AppVersion = "5.2.5"
 
 # The file was started by the user: drop the "downloaded from the Internet" mark so Windows stops warning on every launch
 try { Unblock-File -LiteralPath $env:WARP_BAT_PATH -ErrorAction SilentlyContinue } catch {}
@@ -297,11 +297,14 @@ conn.delay.instant=нет (сразу)
 conn.dns=Сброс кэша DNS
 conn.warp=Запрет для WARP
 conn.keep=Запрет после подключения
+conn.proto=Протокол WARP
+conn.proto.auto=авто (как у клиента)
 conn.i1=Включить / выключить автозапуск профиля
 conn.i2=Задать задержку автозапуска
 conn.i3=Включить / выключить сброс кэша DNS
 conn.i4=Включить / выключить обход для подключения к WARP
 conn.i5=Включить / выключить запрет после подключения
+conn.i6=Переключить протокол туннеля (авто / MASQUE / WireGuard)
 conn.delay.ask=Задержка в секундах (0 - без задержки)
 conn.delay.bad=Некорректное значение.
 sys.title=СИСТЕМА
@@ -593,11 +596,14 @@ conn.delay.instant=none (instant)
 conn.dns=Flush DNS cache
 conn.warp=Zapret for WARP
 conn.keep=Keep bypass after connecting
+conn.proto=WARP protocol
+conn.proto.auto=auto (client default)
 conn.i1=Turn profile autostart on / off
 conn.i2=Set the autostart delay
 conn.i3=Turn DNS cache flush on / off
 conn.i4=Turn the bypass for the WARP connection on / off
 conn.i5=Turn keeping the bypass after connecting on / off
+conn.i6=Cycle the tunnel protocol (auto / MASQUE / WireGuard)
 conn.delay.ask=Delay in seconds (0 - no delay)
 conn.delay.bad=Invalid value.
 sys.title=SYSTEM
@@ -1077,7 +1083,7 @@ $PingListPath = "$StorageDir\ping_list.txt"
 
 Clear-Host
 
-$DefaultConfig = @{ AutoPreset = $false; LastPreset = ""; AutoPresetTimeout = 0; Language = ""; PendingRuRouting = $false; AutoPing = 1; DnsFix = $false; IgnoredVersion = "0.0"; AutoUpdate = $true; PingInterval = 30; WarpLicense = ""; WarpAssist = $true; KeepBypass = $false }
+$DefaultConfig = @{ AutoPreset = $false; LastPreset = ""; AutoPresetTimeout = 0; Language = ""; PendingRuRouting = $false; AutoPing = 1; DnsFix = $false; IgnoredVersion = "0.0"; AutoUpdate = $true; PingInterval = 30; WarpLicense = ""; WarpAssist = $true; KeepBypass = $false; TunnelProtocol = "" }
 
 $FirstRun = -not (Test-Path $ConfigPath)
 if (-not $FirstRun) {
@@ -2309,12 +2315,15 @@ function Show-ConnectionSettings {
         Write-OnOff (T 'conn.dns') ([bool]$Config.DnsFix)
         Write-OnOff (T 'conn.warp') ([bool]$Config.WarpAssist)
         Write-OnOff (T 'conn.keep') ([bool]$Config.KeepBypass)
+        $ProtoText = if (-not $Config.TunnelProtocol) { T 'conn.proto.auto' } else { [string]$Config.TunnelProtocol }
+        Write-Row (T 'conn.proto') $ProtoText "Cyan"
         Write-Rule
         Write-Item "1" (T 'conn.i1') "White"
         Write-Item "2" (T 'conn.i2') "White"
         Write-Item "3" (T 'conn.i3') "White"
         Write-Item "4" (T 'conn.i4') "White"
         Write-Item "5" (T 'conn.i5') "White"
+        Write-Item "6" (T 'conn.i6') "White"
         Write-Item "0" (T 'back') "Gray"
         Write-Rule
         
@@ -2334,6 +2343,14 @@ function Show-ConnectionSettings {
             "3" { $Config.DnsFix = -not $Config.DnsFix; Save-Config }
             "4" { $Config.WarpAssist = -not $Config.WarpAssist; Save-Config }
             "5" { $Config.KeepBypass = -not $Config.KeepBypass; Save-Config }
+            "6" {
+                $Order = @("", "MASQUE", "WireGuard")
+                $Idx = [array]::IndexOf($Order, [string]$Config.TunnelProtocol)
+                if ($Idx -lt 0) { $Idx = 0 }
+                $Config.TunnelProtocol = $Order[($Idx + 1) % $Order.Count]
+                Save-Config
+                Write-Log INFO ("tunnel protocol preference -> '{0}'" -f $Config.TunnelProtocol)
+            }
             "0" { return }
         }
     }
@@ -2913,6 +2930,22 @@ function Install-WarpClient {
     return $false
 }
 
+# The client negotiates MASQUE by default (HTTP/3 or HTTP/2 over 443). Some ISPs
+# pass that handshake badly: the tunnel reports "Connected" while TLS handshakes
+# through it time out, and every site behind the tunnel dies. WireGuard over
+# UDP 2408 is the legacy fallback, and that is exactly what the masking profiles
+# cover, so the protocol is user selectable.
+function Set-WarpTunnelProtocol {
+    $Proto = [string]$Config.TunnelProtocol
+    if (-not $Proto) { Write-Log INFO "tunnel protocol: client default"; return }
+    try {
+        $Out = & $WarpCli --accept-tos tunnel protocol set $Proto 2>&1 | Out-String
+        Write-Log INFO ("tunnel protocol -> {0} : {1}" -f $Proto, ($Out -replace '\s+', ' ').Trim())
+    } catch {
+        Write-Log WARN ("tunnel protocol set failed: {0}" -f $_.Exception.Message)
+    }
+}
+
 function Connect-WarpTunnel ($BatFile) {
     $global:WarpInstallFailed = $false
     try { Stop-Service -Name "zapret" -Force -ErrorAction SilentlyContinue *> $null } catch {}
@@ -2955,6 +2988,7 @@ function Connect-WarpTunnel ($BatFile) {
     if (Test-Path $WarpCli) {
         & $WarpCli --accept-tos mode warp | Out-Null
     }
+    Set-WarpTunnelProtocol
     
     Write-Step (T 'conn.restart.svc')
     Stop-Service -Name "CloudflareWARP" -Force -ErrorAction SilentlyContinue
